@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { getProductImage } from '../data/productImageMap';
 
 const CART_STORAGE_KEY = 'ns_soans_cart_v1';
+const FREE_SHIPPING_THRESHOLD = 1500;
 
 const getInitialCart = () => {
   try {
@@ -93,7 +94,7 @@ export const useCartStore = create((set, get) => ({
         console.error('Failed to save cart to localStorage', err);
       }
 
-      return { cart: updatedCart, isCartOpen: true };
+      return { cart: updatedCart };
     });
   },
 
@@ -201,8 +202,33 @@ export const useCartStore = create((set, get) => ({
     return Math.round((subtotal * discountPercent) / 100);
   },
 
+  getDiscountedSubtotal: () => {
+    const { getSubtotal, getDiscountAmount } = get();
+    return Math.max(0, getSubtotal() - getDiscountAmount());
+  },
+
+  getFreeShippingThreshold: () => FREE_SHIPPING_THRESHOLD,
+
+  getFreeShippingAmountRemaining: () => {
+    const { getFreeShippingThreshold, getDiscountedSubtotal } = get();
+    return Math.max(0, getFreeShippingThreshold() - getDiscountedSubtotal());
+  },
+
+  getFreeShippingProgress: () => {
+    const { getFreeShippingThreshold, getDiscountedSubtotal } = get();
+    const threshold = getFreeShippingThreshold();
+    const discountedSubtotal = getDiscountedSubtotal();
+    if (discountedSubtotal >= threshold) return 100;
+    return Math.min(99, Math.round((discountedSubtotal / threshold) * 100));
+  },
+
+  hasUnlockedFreeShipping: () => {
+    const { getFreeShippingThreshold, getDiscountedSubtotal } = get();
+    return getDiscountedSubtotal() >= getFreeShippingThreshold();
+  },
+
   getShippingCost: () => {
-    const { getSubtotal, shippingMethod } = get();
+    const { getSubtotal, getDiscountedSubtotal, getFreeShippingThreshold, shippingMethod, promoCode } = get();
     const subtotal = getSubtotal();
 
     if (shippingMethod === 'intl') {
@@ -211,8 +237,11 @@ export const useCartStore = create((set, get) => ({
     if (shippingMethod === 'express') {
       return 150;
     }
-    // Standard domestic shipping: Free for orders >= 999, else 70
-    return subtotal >= 999 || subtotal === 0 ? 0 : 70;
+    if (promoCode === 'FREESHIP') {
+      return 0;
+    }
+    // Standard domestic shipping uses merchandise subtotal after coupons, before shipping.
+    return getDiscountedSubtotal() >= getFreeShippingThreshold() || subtotal === 0 ? 0 : 70;
   },
 
   getGrandTotal: () => {

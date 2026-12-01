@@ -11,7 +11,7 @@ export const recipes = [
     difficulty: 'Medium',
     category: 'Coastal Classics',
     image: '/images/brand/ns-soans-masala.webp',
-    featuredProduct: 'soans-chicken-ghee-roast',
+    featuredProduct: 'masala-29-kundapura-chicken-ghee-roast',
     featuredProductName: 'NS SOANS Kundapura Chicken Ghee Roast Masala',
     description: 'The crowning jewel of Coastal Karnataka cuisine. Tender chicken seared in generous spoons of golden A2 Desi Ghee with our slow-roasted Byadgi chilli paste.',
     ingredients: [
@@ -45,7 +45,7 @@ export const recipes = [
     difficulty: 'Easy',
     category: 'Vegetarian Heritage',
     image: '/images/brand/ns-soans-organic.webp',
-    featuredProduct: 'soans-sambar-powder',
+    featuredProduct: 'masala-21-ns-special-sambar-powder',
     featuredProductName: 'NS SOANS Traditional Sambar Powder',
     description: 'Fragrant, naturally sweetened lentil stew simmered with ash gourd, drumsticks, and freshly tempered mustard in A2 Ghee.',
     ingredients: [
@@ -77,7 +77,7 @@ export const recipes = [
     difficulty: 'Easy',
     category: 'Ayurvedic Wellness',
     image: '/images/brand/Rustic Indian Farm Pantry Still Life-2.webp',
-    featuredProduct: 'tb-wild-forest-raw-honey',
+    featuredProduct: 'farm-30-ns-forest-honey-multifloral',
     featuredProductName: 'Raw Multifloral Wild Forest Honey',
     description: 'Ancient bedtime healing potion supporting deep restorative sleep, immunity, and anti-inflammatory cellular recovery.',
     ingredients: [

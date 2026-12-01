@@ -1,224 +1,118 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import {
-  CheckCircle,
-  Truck,
-  Package,
-  Calendar,
-  MapPin,
-  Printer,
-  ArrowRight,
-  ShieldCheck,
-  ShoppingBag,
-  ExternalLink
-} from 'lucide-react';
-import confetti from 'canvas-confetti';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowRight, CheckCircle, ShoppingBag, Truck } from 'lucide-react';
 import { Reveal } from '../components/LuxuryMotion';
+import { getOrder } from '../services/orders.js';
+
+const formatMoney = (amount) => '₹' + Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function OrderLoading({ message, isError = false }) {
+  return (
+    <div className="min-h-screen bg-cream-50 px-4 py-12 sm:px-6 lg:px-8">
+      <Reveal className="mx-auto max-w-2xl">
+        <section className="space-y-5 rounded-3xl border border-gold-500/30 bg-white p-7 text-center shadow-xl sm:p-10">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-gold-300 bg-gold-50 text-forest-800">
+            {isError ? <ShoppingBag className="h-8 w-8" aria-hidden="true" /> : <Truck className="h-8 w-8 animate-pulse" aria-hidden="true" />}
+          </div>
+          <h1 className="font-serif text-2xl font-black text-forest-950 sm:text-3xl">{isError ? 'Order details unavailable' : 'Loading your order…'}</h1>
+          <p className="mx-auto max-w-xl text-sm leading-relaxed text-stone-600" role={isError ? 'alert' : 'status'}>{message}</p>
+          <Link to="/shop" className="gold-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 py-3 text-xs font-bold uppercase tracking-wider shadow-lg">
+            Return to shop <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </section>
+      </Reveal>
+    </div>
+  );
+}
 
 export default function OrderConfirmation() {
   const { orderId } = useParams();
-  const [orderData, setOrderData] = useState(null);
+  const location = useLocation();
+  const routeOrder = location.state?.order;
+  const [order, setOrder] = useState(routeOrder?.orderNumber === orderId ? routeOrder : null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    // Fire confetti celebration
-    try {
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#D4AF37', '#143823', '#CF3E21', '#E5C068']
+    if (order || !orderId) return undefined;
+    let active = true;
+    getOrder(orderId)
+      .then((savedOrder) => {
+        if (active) setOrder(savedOrder);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError?.message || 'We could not load this order. Please try again later.');
       });
-    } catch (e) {
-      console.log('Confetti effect');
-    }
+    return () => { active = false; };
+  }, [order, orderId]);
 
-    // Retrieve order data from localStorage
-    try {
-      const saved = localStorage.getItem('ns_soans_last_order');
-      if (saved) {
-        setOrderData(JSON.parse(saved));
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  }, [orderId]);
+  if (!order) {
+    return <OrderLoading message={error || 'Checking the saved order details.'} isError={Boolean(error)} />;
+  }
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const deliveryAddress = [order.address, order.city, order.state, order.postalCode, order.country]
+    .filter(Boolean)
+    .join(', ');
 
   return (
-    <div className="min-h-screen bg-cream-50 py-12 px-4 sm:px-6 lg:px-8">
-      <Reveal className="max-w-3xl mx-auto space-y-8">
-        {/* Top Success Badge */}
-        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-stone-200 shadow-md text-center space-y-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">
-            <CheckCircle className="w-10 h-10 stroke-[2.5]" />
+    <div className="min-h-screen bg-cream-50 px-4 py-12 sm:px-6 lg:px-8">
+      <Reveal className="mx-auto max-w-3xl space-y-6">
+        <section className="space-y-5 rounded-3xl border border-gold-500/30 bg-white p-7 text-center shadow-xl sm:p-10">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-300 bg-emerald-50 text-emerald-700">
+            <CheckCircle className="h-8 w-8" aria-hidden="true" />
           </div>
-
-          <span className="text-xs font-bold uppercase tracking-widest text-gold-700 block">
-            Thank you for ordering with NS SOANS INDIAN FARM
-          </span>
-
-          <h1 className="text-2xl sm:text-3xl font-black font-serif text-forest-950">
-            Order #{orderId || 'NS-783921'} Confirmed!
-          </h1>
-
-          <p className="text-xs sm:text-sm text-stone-600 max-w-lg mx-auto leading-relaxed">
-            A confirmation email has been dispatched to{' '}
-            <strong className="text-forest-950 font-bold">
-              {orderData?.customer?.email || 'your email'}
-            </strong>
-            . We have begun batch packing your artisanal masalas and farm goods.
-          </p>
-
-          {/* Stepper Status Tracking */}
-          <div className="pt-6 border-t border-stone-100">
-            <h4 className="text-xs font-bold text-forest-900 uppercase tracking-wider mb-6">
-              Live Fulfillment Status (Demo)
-            </h4>
-            <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
-              <div className="space-y-1.5">
-                <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto font-bold">
-                  ✓
-                </div>
-                <p className="font-bold text-forest-950">Order Placed</p>
-                <span className="text-stone-400 text-[9px]">Today</span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="w-8 h-8 rounded-full bg-gold-500 text-forest-950 flex items-center justify-center mx-auto font-bold animate-pulse">
-                  2
-                </div>
-                <p className="font-bold text-forest-950">Packing</p>
-                <span className="text-stone-400 text-[9px]">Kundapura Unit</span>
-              </div>
-              <div className="space-y-1.5 opacity-60">
-                <div className="w-8 h-8 rounded-full bg-stone-200 text-stone-600 flex items-center justify-center mx-auto font-bold">
-                  3
-                </div>
-                <p className="font-medium text-stone-600">Dispatched</p>
-                <span className="text-stone-400 text-[9px]">In Transit</span>
-              </div>
-              <div className="space-y-1.5 opacity-60">
-                <div className="w-8 h-8 rounded-full bg-stone-200 text-stone-600 flex items-center justify-center mx-auto font-bold">
-                  4
-                </div>
-                <p className="font-medium text-stone-600">Delivered</p>
-                <span className="text-stone-400 text-[9px]">Doorstep</span>
-              </div>
-            </div>
+          <div className="space-y-2">
+            <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold-700">Order saved</span>
+            <h1 className="font-serif text-2xl font-black text-forest-950 sm:text-3xl">Thank you for your order</h1>
+            <p className="text-sm text-stone-600">Order number <strong className="text-forest-950">{order.orderNumber}</strong></p>
+            <p className="mx-auto max-w-xl text-sm leading-relaxed text-stone-600">
+              Your Cash on Delivery order has been saved. Payment is due when it is delivered.
+            </p>
           </div>
-        </div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900">
+            Order status: {String(order.status || 'PENDING').replaceAll('_', ' ')}
+          </div>
+        </section>
 
-        {/* Order Details Card */}
-        {orderData && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-stone-100">
-              <div>
-                <h3 className="text-base font-serif font-black text-forest-950">
-                  Parcel Breakdown
-                </h3>
-                <p className="text-xs text-stone-500">
-                  Ordered on {orderData.date}
-                </p>
-              </div>
-              <button
-                onClick={handlePrint}
-                className="px-3.5 py-1.5 rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Invoice
-              </button>
-            </div>
-
-            {/* Items */}
-            <div className="divide-y divide-stone-100">
-              {orderData.items.map((item) => (
-                <div key={item.cartItemId} className="py-3 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <img
-                      src={item.image || '/images/products/placeholder-product.svg'}
-                      alt={item.name}
-                      className="w-12 h-12 rounded-xl object-contain p-0.5 bg-stone-50 border border-stone-200 shrink-0"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = '/images/products/placeholder-product.svg';
-                      }}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-forest-950 truncate">{item.name}</p>
-                      <p className="text-[10px] text-stone-500">
-                        {item.weight} &times; {item.quantity}
-                      </p>
-                    </div>
+        <section className="space-y-5 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+          <div>
+            <h2 className="font-serif text-lg font-black text-forest-950">Items in your order</h2>
+            <div className="mt-3 divide-y divide-stone-100">
+              {order.items?.map((item) => (
+                <div key={item.id || (item.productId + '-' + item.weight)} className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-forest-950">{item.name}</p>
+                    <p className="text-xs text-stone-500">{item.weight} × {item.quantity}</p>
                   </div>
-                  <span className="text-xs font-black text-forest-950 shrink-0">
-                    ₹{item.price * item.quantity}
-                  </span>
+                  <span className="shrink-0 font-bold text-forest-950">{formatMoney(item.lineTotal)}</span>
                 </div>
               ))}
             </div>
+          </div>
 
-            {/* Address & Payment Info */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-stone-100 text-xs">
-              <div className="p-4 rounded-2xl bg-cream-50 border border-stone-200">
-                <span className="font-bold text-forest-950 block mb-1">
-                  Delivery Destination:
-                </span>
-                <p className="text-stone-700">
-                  {orderData.customer?.firstName} {orderData.customer?.lastName}
-                </p>
-                <p className="text-stone-600">{orderData.customer?.address}</p>
-                <p className="text-stone-600">
-                  {orderData.customer?.city}, {orderData.customer?.state} – {orderData.customer?.postalCode}
-                </p>
-                <p className="text-stone-600 font-semibold">{orderData.customer?.phone}</p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-cream-50 border border-stone-200 space-y-1.5">
-                <span className="font-bold text-forest-950 block mb-1">
-                  Payment Summary:
-                </span>
-                <div className="flex justify-between text-stone-600">
-                  <span>Subtotal:</span>
-                  <span className="font-semibold">₹{orderData.subtotal}</span>
-                </div>
-                {orderData.discount > 0 && (
-                  <div className="flex justify-between text-emerald-700 font-semibold">
-                    <span>Discount:</span>
-                    <span>-₹{orderData.discount}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-stone-600">
-                  <span>Shipping:</span>
-                  <span className="font-semibold">
-                    {orderData.shipping === 0 ? 'FREE' : `₹${orderData.shipping}`}
-                  </span>
-                </div>
-                <div className="flex justify-between text-forest-950 font-black text-sm pt-1 border-t border-stone-200">
-                  <span>Total Paid:</span>
-                  <span>₹{orderData.grandTotal}</span>
-                </div>
-                <p className="text-[10px] text-stone-400 pt-1">
-                  Method: {orderData.paymentMethod.toUpperCase()} (Demo Simulator)
-                </p>
-              </div>
+          <div className="grid gap-4 border-t border-stone-100 pt-5 sm:grid-cols-2">
+            <div className="rounded-2xl border border-stone-200 bg-cream-50 p-4 text-sm">
+              <h3 className="mb-2 font-bold text-forest-950">Delivery address</h3>
+              <p className="font-semibold text-stone-700">{order.firstName} {order.lastName}</p>
+              <p className="text-stone-600">{deliveryAddress}</p>
+              <p className="mt-1 text-stone-600">{order.phone}</p>
+            </div>
+            <div className="space-y-2 rounded-2xl border border-stone-200 bg-cream-50 p-4 text-sm">
+              <h3 className="mb-2 font-bold text-forest-950">Order total</h3>
+              <div className="flex justify-between text-stone-600"><span>Subtotal</span><span>{formatMoney(order.subtotal)}</span></div>
+              {Number(order.discountAmount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount</span><span>−{formatMoney(order.discountAmount)}</span></div>}
+              <div className="flex justify-between text-stone-600"><span>Shipping fee</span><span>{Number(order.shippingFee) === 0 ? 'FREE' : formatMoney(order.shippingFee)}</span></div>
+              <div className="flex justify-between border-t border-stone-200 pt-2 font-black text-forest-950"><span>Total amount</span><span>{formatMoney(order.totalAmount)}</span></div>
+              <p className="pt-1 text-xs text-stone-500">Cash on Delivery · Payment pending</p>
             </div>
           </div>
-        )}
+        </section>
 
-        {/* Back to Shop */}
         <div className="text-center">
-          <Link
-            to="/shop"
-            className="gold-btn px-8 py-3.5 rounded-2xl text-xs font-bold tracking-wider uppercase inline-flex items-center gap-2 shadow-lg"
-          >
-            <span>Continue Shopping</span>
-            <ArrowRight className="w-4 h-4" />
+          <Link to="/shop" className="gold-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 py-3 text-xs font-bold uppercase tracking-wider shadow-lg">
+            Continue shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       </Reveal>
     </div>
   );
 }
-

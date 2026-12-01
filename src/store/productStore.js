@@ -163,12 +163,12 @@ export const useProductStore = create((set, get) => ({
   importHistory: getInitialImportHistory(),
 
   /**
-   * Fetch server-side persisted prices & import history if Vite API is running
+   * Fetch public server-side price overrides if the Vite API is running
    */
   syncFromServer: async () => {
     if (typeof window === 'undefined') return;
     try {
-      const res = await fetch('/api/admin/price-state');
+      const res = await fetch('/api/catalog/prices');
       if (!res.ok) return;
       const data = await res.json();
       if (data && data.overrides && typeof data.overrides === 'object' && Object.keys(data.overrides).length > 0) {

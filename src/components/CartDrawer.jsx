@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   X,
@@ -7,13 +7,12 @@ import {
   Trash2,
   ShoppingBag,
   ArrowRight,
-  Sparkles,
   Truck,
   Tag,
   ShieldCheck
 } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { LUXURY_EASE } from './LuxuryMotion';
 
 export default function CartDrawer() {
@@ -29,6 +28,9 @@ export default function CartDrawer() {
     removePromoCode,
     getSubtotal,
     getDiscountAmount,
+    getFreeShippingAmountRemaining,
+    getFreeShippingProgress,
+    hasUnlockedFreeShipping,
     getShippingCost,
     getGrandTotal,
     getTotalItemsCount
@@ -38,6 +40,7 @@ export default function CartDrawer() {
   const [couponFeedback, setCouponFeedback] = useState(null);
 
   const navigate = useNavigate();
+  const prefersReducedMotion = useReducedMotion();
 
   const subtotal = getSubtotal();
   const discountAmount = getDiscountAmount();
@@ -45,10 +48,25 @@ export default function CartDrawer() {
   const grandTotal = getGrandTotal();
   const totalItems = getTotalItemsCount();
 
-  // Free shipping progress logic (Pan-India threshold: ₹999)
-  const freeShippingThreshold = 999;
-  const progressPercent = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
-  const amountNeeded = Math.max(0, freeShippingThreshold - subtotal);
+  const progressPercent = getFreeShippingProgress();
+  const amountNeeded = getFreeShippingAmountRemaining();
+  const freeShippingUnlocked = hasUnlockedFreeShipping();
+
+  useEffect(() => {
+    if (!isCartOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') closeCart();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isCartOpen, closeCart]);
 
   const handleApplyCoupon = (e) => {
     e.preventDefault();
@@ -74,38 +92,46 @@ export default function CartDrawer() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="fixed inset-0 bg-forest-950/70 backdrop-blur-sm"
+            transition={{ duration: prefersReducedMotion ? 0.1 : 0.25 }}
+            className="fixed inset-0 bg-forest-950/75 backdrop-blur-sm"
             onClick={closeCart}
+            aria-hidden="true"
           />
 
-          <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+          <div className="fixed inset-y-0 right-0 flex w-full max-w-full justify-end">
             <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ duration: 0.4, ease: LUXURY_EASE }}
-              className="w-screen max-w-md bg-cream-50 shadow-2xl flex flex-col justify-between border-l border-gold-500/20"
+              initial={prefersReducedMotion ? false : { x: '100%', opacity: 0, scale: 0.98 }}
+              animate={{ x: 0, opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { x: '100%', opacity: 0, scale: 0.98 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.1 : 0.42,
+                ease: LUXURY_EASE
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cart-drawer-title"
+              className="glass-panel-dark flex h-[100dvh] w-full max-w-[28rem] flex-col justify-between border-l border-gold-400/30 shadow-2xl sm:rounded-l-3xl"
             >
           {/* Header */}
-          <div className="p-5 border-b border-stone-200 bg-white">
+          <div className="shrink-0 border-b border-gold-400/20 bg-forest-950/35 p-4 text-cream-50 sm:p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-forest-900 text-gold-300">
+                <div className="rounded-xl border border-gold-400/25 bg-forest-800 p-2 text-gold-300">
                   <ShoppingBag className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-forest-950 font-serif">
+                  <h2 id="cart-drawer-title" className="font-serif text-base font-bold text-cream-50">
                     Your Shopping Cart
                   </h2>
-                  <p className="text-xs text-stone-500 font-medium">
+                  <p className="text-xs font-medium text-cream-100/65">
                     {totalItems} {totalItems === 1 ? 'item' : 'items'} in your cart
                   </p>
                 </div>
               </div>
               <button
                 onClick={closeCart}
-                className="p-2 rounded-xl text-stone-400 hover:text-forest-900 hover:bg-forest-50 transition-colors"
+                aria-label="Close shopping cart"
+                className="rounded-xl p-2 text-cream-100/70 transition-colors hover:bg-white/10 hover:text-gold-200"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -113,19 +139,22 @@ export default function CartDrawer() {
 
             {/* Free Shipping Progress Indicator (Only when cart has items) */}
             {cart.length > 0 && (
-              <div className="mt-4 p-3 rounded-2xl bg-forest-50 border border-forest-200/60">
-                <div className="flex items-center justify-between text-xs font-semibold text-forest-900 mb-1.5">
+              <div className="mt-4 rounded-2xl border border-gold-400/20 bg-white/5 p-3">
+                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-cream-50">
                   <span className="flex items-center gap-1.5">
-                    <Truck className="w-3.5 h-3.5 text-forest-700" />
-                    {amountNeeded > 0
-                      ? `Add ₹${amountNeeded} more for Free Pan-India Delivery`
-                      : '🎉 You have unlocked FREE Pan-India Delivery!'}
+                    <Truck className="w-3.5 h-3.5 text-gold-300" />
+                    {freeShippingUnlocked
+                      ? "Congratulations! You've unlocked FREE SHIPPING!"
+                      : `Add ₹${amountNeeded} more for Free Shipping`}
                   </span>
-                  <span className="text-[11px] text-forest-700 font-bold">{progressPercent}%</span>
+                  <span className="text-[11px] font-bold text-gold-200">{progressPercent}%</span>
                 </div>
-                <div className="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-gold-500 to-forest-600 rounded-full transition-all duration-500"
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <motion.div
+                    initial={false}
+                    animate={{ width: `${progressPercent}%` }}
+                    transition={{ duration: prefersReducedMotion ? 0 : 0.5, ease: LUXURY_EASE }}
+                    className="h-full rounded-full bg-gradient-to-r from-gold-400 to-gold-200"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
@@ -134,9 +163,16 @@ export default function CartDrawer() {
           </div>
 
           {/* Cart Item List */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto bg-cream-50 p-4 sm:p-5">
+            <AnimatePresence initial={false}>
             {cart.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-12 px-4">
+              <motion.div
+                key="empty-cart"
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="flex min-h-full flex-col items-center justify-center px-4 py-12 text-center"
+              >
                 <div className="w-16 h-16 rounded-full bg-forest-100 flex items-center justify-center text-forest-700 mb-4">
                   <ShoppingBag className="w-8 h-8 stroke-[1.5]" />
                 </div>
@@ -155,15 +191,20 @@ export default function CartDrawer() {
                 >
                   Explore Products
                 </button>
-              </div>
+              </motion.div>
             ) : (
               cart.map((item) => (
-                <div
+                <motion.div
                   key={item.cartItemId}
-                  className="flex gap-3.5 p-3.5 bg-white rounded-2xl border border-stone-200/80 shadow-sm relative group"
+                  layout
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 24, scale: 0.97 }}
+                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.28, ease: LUXURY_EASE }}
+                  className="group relative flex gap-3.5 rounded-2xl border border-stone-200/80 bg-white p-3.5 shadow-sm"
                 >
                   {/* Thumbnail */}
-                  <div className="w-18 h-18 sm:w-20 sm:h-20 aspect-square rounded-xl border border-stone-100 bg-stone-50 overflow-hidden shrink-0 flex items-center justify-center p-1">
+                  <div className="flex aspect-square h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-stone-100 bg-stone-50 p-1">
                     <img
                       src={item.image || '/images/products/placeholder-product.svg'}
                       alt={item.name}
@@ -176,14 +217,14 @@ export default function CartDrawer() {
                   </div>
 
                   {/* Details */}
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                  <div className="flex min-w-0 flex-1 flex-col justify-between">
                     <div>
                       <div className="flex items-start justify-between gap-1">
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-[10px] font-bold tracking-wider uppercase text-gold-700">
                             {item.brand}
                           </span>
-                          <h4 className="text-xs sm:text-sm font-bold text-forest-950 truncate max-w-[180px]">
+                          <h4 className="truncate text-xs font-bold text-forest-950 sm:text-sm">
                             {item.name}
                           </h4>
                           <span className="text-[11px] text-stone-500 font-medium">
@@ -192,7 +233,8 @@ export default function CartDrawer() {
                         </div>
                         <button
                           onClick={() => removeFromCart(item.cartItemId)}
-                          className="text-stone-300 hover:text-spice-600 p-1 transition-colors"
+                          aria-label={`Remove ${item.name} from cart`}
+                          className="shrink-0 p-2 text-stone-300 transition-colors hover:text-spice-600"
                           title="Remove item"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -201,54 +243,67 @@ export default function CartDrawer() {
                     </div>
 
                     {/* Quantity Stepper & Price */}
-                    <div className="flex items-center justify-between pt-2 mt-1 border-t border-stone-100">
-                      <div className="flex items-center border border-stone-200 rounded-lg overflow-hidden bg-cream-50">
+                    <div className="mt-1 flex items-center justify-between border-t border-stone-100 pt-2">
+                      <div className="flex items-center overflow-hidden rounded-xl border border-stone-200 bg-cream-50">
                         <button
                           onClick={() => updateQuantity(item.cartItemId, item.quantity - 1)}
-                          className="p-1 sm:p-1.5 hover:bg-stone-200 text-stone-700 transition-colors"
+                          aria-label={`Decrease ${item.name} quantity`}
+                          className="min-h-10 min-w-10 text-stone-700 transition-colors hover:bg-stone-200"
                         >
-                          <Minus className="w-3 h-3" />
+                          <Minus className="mx-auto h-3.5 w-3.5" />
                         </button>
-                        <span className="px-2.5 text-xs font-bold text-forest-950">
+                        <motion.span
+                          key={item.quantity}
+                          initial={prefersReducedMotion ? false : { opacity: 0.4, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="min-w-8 px-1 text-center text-xs font-bold text-forest-950"
+                        >
                           {item.quantity}
-                        </span>
+                        </motion.span>
                         <button
                           onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
-                          className="p-1 sm:p-1.5 hover:bg-stone-200 text-stone-700 transition-colors"
+                          aria-label={`Increase ${item.name} quantity`}
+                          className="min-h-10 min-w-10 text-stone-700 transition-colors hover:bg-stone-200"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="mx-auto h-3.5 w-3.5" />
                         </button>
                       </div>
 
                       <div className="text-right">
-                        <span className="text-sm font-extrabold text-forest-950">
+                        <motion.span
+                          key={item.price * item.quantity}
+                          initial={prefersReducedMotion ? false : { opacity: 0.5, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="block text-sm font-extrabold text-forest-950"
+                        >
                           ₹{item.price * item.quantity}
-                        </span>
+                        </motion.span>
                         <span className="block text-[10px] text-stone-400">
                           ₹{item.price} each
                         </span>
                       </div>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               ))
             )}
+            </AnimatePresence>
           </div>
 
           {/* Footer & Calculations (Only if items exist) */}
           {cart.length > 0 && (
-            <div className="p-5 bg-white border-t border-stone-200 space-y-3.5">
+            <div className="max-h-[55dvh] shrink-0 space-y-3.5 overflow-y-auto border-t border-gold-400/20 bg-forest-950/35 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-cream-50 sm:p-5">
               {/* Promo code field */}
               <div>
                 {promoCode ? (
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-gold-50 border border-gold-300 text-xs">
-                    <div className="flex items-center gap-2 text-forest-900 font-semibold">
-                      <Tag className="w-3.5 h-3.5 text-gold-600" />
+                  <div className="flex items-center justify-between rounded-xl border border-gold-300/30 bg-white/5 p-2.5 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-cream-50">
+                      <Tag className="h-3.5 w-3.5 text-gold-300" />
                       <span>{promoCode} Applied ({discountPercent}% OFF)</span>
                     </div>
                     <button
                       onClick={removePromoCode}
-                      className="text-stone-400 hover:text-spice-600 text-[11px] font-bold"
+                      className="text-[11px] font-bold text-cream-100/60 hover:text-gold-200"
                     >
                       Remove
                     </button>
@@ -261,12 +316,12 @@ export default function CartDrawer() {
                         value={inputCoupon}
                         onChange={(e) => setInputCoupon(e.target.value)}
                         placeholder="Coupon code (e.g. SOANS10)"
-                        className="w-full px-3 py-2 text-xs border border-stone-200 rounded-xl focus:border-gold-500 focus:outline-none uppercase"
+                        className="w-full rounded-xl border border-white/15 bg-white/95 px-3 py-2 text-xs text-forest-950 uppercase focus:border-gold-400 focus:outline-none"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-forest-900 text-gold-300 hover:bg-forest-950 transition-colors"
+                      className="rounded-xl border border-gold-400/30 bg-forest-800 px-4 py-2 text-xs font-bold text-gold-200 transition-colors hover:bg-forest-700"
                     >
                       Apply
                     </button>
@@ -275,7 +330,7 @@ export default function CartDrawer() {
                 {couponFeedback && (
                   <p
                     className={`text-[11px] mt-1 font-medium ${
-                      couponFeedback.success ? 'text-emerald-700' : 'text-spice-600'
+                      couponFeedback.success ? 'text-emerald-300' : 'text-rose-300'
                     }`}
                   >
                     {couponFeedback.message}
@@ -284,30 +339,49 @@ export default function CartDrawer() {
               </div>
 
               {/* Price Breakdown */}
-              <div className="space-y-1.5 text-xs text-stone-600">
+              <div className="space-y-1.5 text-xs text-cream-100/75">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
-                  <span className="font-semibold text-earth-900">₹{subtotal}</span>
+                  <motion.span
+                    key={subtotal}
+                    initial={prefersReducedMotion ? false : { opacity: 0.5, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="font-semibold text-cream-50"
+                  >
+                    ₹{subtotal}
+                  </motion.span>
                 </div>
                 {discountAmount > 0 && (
-                  <div className="flex justify-between text-emerald-700">
+                  <motion.div
+                    key={discountAmount}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex justify-between text-emerald-300"
+                  >
                     <span>Discount ({discountPercent}%)</span>
                     <span className="font-semibold">-₹{discountAmount}</span>
-                  </div>
+                  </motion.div>
                 )}
                 <div className="flex justify-between">
                   <span>Shipping (India Standard)</span>
-                  <span className="font-semibold text-earth-900">
+                  <span className="font-semibold text-cream-50">
                     {shippingCost === 0 ? (
-                      <span className="text-emerald-700 font-bold uppercase">Free</span>
+                      <span className="font-bold uppercase text-emerald-300">Free</span>
                     ) : (
                       `₹${shippingCost}`
                     )}
                   </span>
                 </div>
-                <div className="flex justify-between text-sm sm:text-base font-extrabold text-forest-950 pt-2 border-t border-stone-100">
+                <div className="flex justify-between border-t border-white/15 pt-2 text-sm font-extrabold text-cream-50 sm:text-base">
                   <span>Estimated Total</span>
-                  <span className="text-forest-900">₹{grandTotal}</span>
+                  <motion.span
+                    key={grandTotal}
+                    initial={prefersReducedMotion ? false : { opacity: 0.5, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="text-gold-200"
+                  >
+                    ₹{grandTotal}
+                  </motion.span>
                 </div>
               </div>
 
@@ -324,22 +398,22 @@ export default function CartDrawer() {
                   <Link
                     to="/cart"
                     onClick={closeCart}
-                    className="text-forest-800 hover:text-gold-700 font-semibold underline"
+                    className="font-semibold text-cream-100 underline hover:text-gold-200"
                   >
                     View Full Cart Page
                   </Link>
                   <button
                     onClick={closeCart}
-                    className="text-stone-500 hover:text-earth-900 font-medium"
+                    className="font-medium text-cream-100/65 hover:text-cream-50"
                   >
                     Continue Shopping
                   </button>
                 </div>
               </div>
 
-              <div className="pt-1 flex items-center justify-center gap-1.5 text-[10px] text-stone-400">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Frontend Demo • No real payment collected</span>
+              <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-cream-100/45">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+                <span>Online checkout is unavailable. Contact our team to arrange your order.</span>
               </div>
             </div>
           )}

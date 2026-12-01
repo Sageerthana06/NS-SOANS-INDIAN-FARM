@@ -1,9 +1,11 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import AnnouncementBar from './components/AnnouncementBar';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
+import MiniCart from './components/MiniCart';
+import { CartFlyAnimationProvider } from './components/CartFlyAnimation';
 import { PageTransition } from './components/LuxuryMotion';
 
 import Home from './pages/Home';
@@ -23,8 +25,7 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import OrderConfirmation from './pages/OrderConfirmation';
 import Wishlist from './pages/Wishlist';
-import Account from './pages/Account';
-import AdminDashboard from './pages/AdminDashboard';
+import AdminLogin from './pages/AdminLogin';
 import FAQ from './pages/FAQ';
 import LegalPolicies from './pages/LegalPolicies';
 import { useProductStore } from './store/productStore';
@@ -78,11 +79,9 @@ function AnimatedRoutes() {
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
         <Route path="/wishlist" element={<Wishlist />} />
-        <Route path="/account" element={<Account />} />
-        <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/admin/price-upload" element={<AdminDashboard />} />
-        <Route path="/login" element={<Account />} />
-        <Route path="/register" element={<Account />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
+        <Route path="/admin/*" element={<Navigate to="/admin/login" replace />} />
         <Route path="/faq" element={<FAQ />} />
         <Route path="/shipping-policy" element={<LegalPolicies />} />
         <Route path="/refund-policy" element={<LegalPolicies />} />
@@ -91,6 +90,33 @@ function AnimatedRoutes() {
         <Route path="*" element={<NotFound />} />
       </Routes>
     </PageTransition>
+  );
+}
+
+function AppShell() {
+  const { pathname } = useLocation();
+  const isAdminRoute = pathname.startsWith('/admin');
+
+  return (
+    <>
+      <ScrollToTop />
+      {isAdminRoute ? (
+        <div className="min-h-screen">
+          <AnimatedRoutes />
+        </div>
+      ) : (
+        <div className="flex flex-col min-h-screen bg-cream-50 selection:bg-gold-500 selection:text-forest-950">
+          <AnnouncementBar />
+          <Header />
+          <div className="flex-grow">
+            <AnimatedRoutes />
+          </div>
+          <Footer />
+          <MiniCart />
+          <CartDrawer />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -103,16 +129,9 @@ export default function App() {
 
   return (
     <Router>
-      <ScrollToTop />
-      <div className="flex flex-col min-h-screen bg-cream-50 selection:bg-gold-500 selection:text-forest-950">
-        <AnnouncementBar />
-        <Header />
-        <div className="flex-grow">
-          <AnimatedRoutes />
-        </div>
-        <Footer />
-        <CartDrawer />
-      </div>
+      <CartFlyAnimationProvider>
+        <AppShell />
+      </CartFlyAnimationProvider>
     </Router>
   );
 }

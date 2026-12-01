@@ -5,7 +5,6 @@ import {
   Search,
   ShoppingBag,
   Heart,
-  User,
   Menu,
   X,
   ArrowRight,
@@ -16,6 +15,7 @@ import { useWishlistStore } from '../store/wishlistStore';
 import { products } from '../data/products';
 import { getProductImage, PRODUCT_PLACEHOLDER_IMAGE } from '../data/productImageMap';
 import { LUXURY_EASE } from './LuxuryMotion';
+import { useCartFlyStatus } from './CartFlyAnimation';
 
 const NAV_LINKS = [
   { label: 'Home', to: '/', match: (pathname) => pathname === '/' },
@@ -45,25 +45,22 @@ export default function Header() {
   const [scrollProgress, setScrollProgress] = useState(0);
 
   const searchInputRef = useRef(null);
-  const prevCartCountRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
+  const { arrivalSequence } = useCartFlyStatus();
 
   const totalCartItems = useCartStore((state) => state.getTotalItemsCount());
   const toggleCart = useCartStore((state) => state.toggleCart);
   const wishlistItems = useWishlistStore((state) => state.items);
 
-  // Micro-feedback pulse when cart items increase
+  // Bounce the cart icon when a flying product reaches it
   useEffect(() => {
-    if (prevCartCountRef.current !== null && totalCartItems > prevCartCountRef.current) {
-      setCartBump(true);
-      const timer = setTimeout(() => setCartBump(false), 450);
-      prevCartCountRef.current = totalCartItems;
-      return () => clearTimeout(timer);
-    }
-    prevCartCountRef.current = totalCartItems;
-  }, [totalCartItems]);
+    if (!arrivalSequence) return undefined;
+    setCartBump(true);
+    const timer = setTimeout(() => setCartBump(false), 450);
+    return () => clearTimeout(timer);
+  }, [arrivalSequence]);
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -280,17 +277,6 @@ export default function Header() {
                 </Link>
               </motion.div>
 
-              {/* User Account Link */}
-              <motion.div whileHover={{ scale: 1.07 }} whileTap={{ scale: 0.94 }} className="hidden sm:flex">
-                <Link
-                  to="/account"
-                  className="p-2.5 rounded-full text-[#143823] hover:text-[#D4AF37] transition-colors duration-250"
-                  title="Customer Account"
-                >
-                  <User className="w-5 h-5" />
-                </Link>
-              </motion.div>
-
               {/* Cart Drawer Trigger */}
               <motion.button
                 whileHover={prefersReducedMotion ? undefined : { scale: 1.03 }}
@@ -308,15 +294,29 @@ export default function Header() {
                     : 'border-[#D4AF37]/40'
                 }`}
                 title="Shopping Bag"
+                aria-label={`Open shopping cart, ${totalCartItems} ${totalCartItems === 1 ? 'item' : 'items'}`}
               >
-                <ShoppingBag className="w-4 h-4 text-[#D4AF37]" />
+                <motion.span
+                  key={`cart-icon-${arrivalSequence}`}
+                  data-cart-fly-target="true"
+                  animate={
+                    cartBump && !prefersReducedMotion
+                      ? { rotate: [0, -10, 10, 0], scale: [1, 1.18, 1] }
+                      : { rotate: 0, scale: 1 }
+                  }
+                  transition={{ duration: 0.38, ease: LUXURY_EASE }}
+                  className={`inline-flex ${cartBump ? 'cart-item-arrival-glow-active' : ''}`}
+                  aria-hidden="true"
+                >
+                  <ShoppingBag className="w-4 h-4 text-[#D4AF37]" />
+                </motion.span>
                 <span className="text-xs font-semibold tracking-[0.5px] text-[#FAF7F2] hidden sm:inline">
                   Cart
                 </span>
                 <motion.span
-                  key={totalCartItems}
-                  initial={{ scale: 0.6 }}
-                  animate={{ scale: 1 }}
+                  key={`cart-count-${totalCartItems}`}
+                  initial={prefersReducedMotion ? false : { scale: 0.6 }}
+                  animate={cartBump && !prefersReducedMotion ? { scale: [1, 1.28, 1] } : { scale: 1 }}
                   transition={{ duration: 0.25, ease: LUXURY_EASE }}
                   className="w-5 h-5 rounded-full bg-[#D4AF37] text-[#143823] text-xs font-bold flex items-center justify-center"
                 >

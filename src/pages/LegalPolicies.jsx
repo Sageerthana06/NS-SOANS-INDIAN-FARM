@@ -9,7 +9,7 @@ export default function LegalPolicies() {
 
   let title = 'Terms & Conditions';
   let icon = FileText;
-  let subtitle = 'Guidelines for using the NS SOANS INDIAN FARM frontend storefront.';
+  let subtitle = 'Guidelines for using the NS SOANS INDIAN FARM online store.';
 
   if (path.includes('shipping')) {
     title = 'Shipping & International Delivery Policy';
@@ -44,7 +44,7 @@ export default function LegalPolicies() {
 
         <div className="bg-white rounded-3xl p-8 sm:p-12 border border-stone-200 shadow-sm text-xs sm:text-sm text-stone-700 leading-relaxed space-y-6">
           <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-            <strong>Demonstration Notice:</strong> The terms and policies displayed here represent our operational guidelines under Soans Home Industries, Kundapura.
+            <strong>Business Information:</strong> These policies describe the terms and services of Soans Home Industries, Kundapura.
           </div>
 
           {path.includes('shipping') && (
@@ -88,7 +88,7 @@ export default function LegalPolicies() {
               </p>
               <h3 className="text-base font-bold text-forest-950">2. Payment Security</h3>
               <p>
-                In production, all financial transactions occur via RBI-authorized, PCI-DSS Level 1 compliant payment gateways. In this frontend demo, no financial information is processed.
+                Online payment processing is currently unavailable on this site. Do not enter card details here. Contact our team to arrange an order and confirm payment options.
               </p>
             </div>
           )}

@@ -28,6 +28,9 @@ export default function Cart() {
     removePromoCode,
     getSubtotal,
     getDiscountAmount,
+    getFreeShippingAmountRemaining,
+    getFreeShippingProgress,
+    hasUnlockedFreeShipping,
     getShippingCost,
     getGrandTotal,
     getTotalItemsCount
@@ -43,9 +46,9 @@ export default function Cart() {
   const grandTotal = getGrandTotal();
   const totalItems = getTotalItemsCount();
 
-  const freeShippingThreshold = 999;
-  const progressPercent = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
-  const amountNeeded = Math.max(0, freeShippingThreshold - subtotal);
+  const progressPercent = getFreeShippingProgress();
+  const amountNeeded = getFreeShippingAmountRemaining();
+  const freeShippingUnlocked = hasUnlockedFreeShipping();
 
   const handleApplyCoupon = (e) => {
     e.preventDefault();
@@ -105,9 +108,9 @@ export default function Cart() {
           <div className="flex items-center justify-between text-xs font-semibold text-forest-900 mb-2">
             <span className="flex items-center gap-2">
               <Truck className="w-4 h-4 text-forest-800" />
-              {amountNeeded > 0
-                ? `Add ₹${amountNeeded} more for Free Pan-India Delivery`
-                : '🎉 Congratulations! You have qualified for FREE Pan-India Shipping!'}
+              {freeShippingUnlocked
+                ? "Congratulations! You've unlocked FREE SHIPPING!"
+                : `Add ₹${amountNeeded} more for Free Shipping`}
             </span>
             <span className="font-bold">{progressPercent}%</span>
           </div>
@@ -305,7 +308,7 @@ export default function Cart() {
 
               <div className="pt-2 flex items-center justify-center gap-1.5 text-[10px] text-stone-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Frontend Prototype • Safe Demo Environment</span>
+                <span>Online order placement is currently unavailable. Contact our Kundapura desk to continue.</span>
               </div>
             </div>
           </div>

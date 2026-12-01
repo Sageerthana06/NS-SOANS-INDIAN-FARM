@@ -1,19 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Heart, Eye, Sparkles, ArrowRight, Package, ShoppingBag } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { X, Heart, Eye, Sparkles, ArrowRight, Package, ShoppingBag, ZoomIn, ZoomOut } from 'lucide-react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import ProductViewer3D from '../three/ProductViewer3D';
 import { useWishlistStore } from '../store/wishlistStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductStore } from '../store/productStore';
 import { getProductImage, PRODUCT_PLACEHOLDER_IMAGE } from '../data/productImageMap';
 import { LUXURY_EASE } from './LuxuryMotion';
+import { isCartPriceValid, useCartFlyAnimation } from './CartFlyAnimation';
 
 export default function QuickViewModal({ product, onClose }) {
   if (!product) return null;
 
+  const prefersReducedMotion = useReducedMotion();
   const priceVersion = useProductStore((state) => state.priceVersion);
   const addToCart = useCartStore((state) => state.addToCart);
+  const flyToCart = useCartFlyAnimation();
 
   const getInitialWeight = () => {
     if (!product.weightOptions || product.weightOptions.length === 0) {
@@ -42,7 +45,9 @@ export default function QuickViewModal({ product, onClose }) {
       product.weightOptions.find((opt) => opt.weight === selectedWeight.weight)) ||
     getInitialWeight();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [isImageZoomed, setIsImageZoomed] = useState(false);
   const [view3D, setView3D] = useState(false);
+  const imageStageRef = useRef(null);
 
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist(product.id));
@@ -51,18 +56,18 @@ export default function QuickViewModal({ product, onClose }) {
     <div className="fixed inset-0 z-50 overflow-y-auto">
       {/* Backdrop */}
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={prefersReducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.25 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.25 }}
         className="fixed inset-0 bg-forest-950/75 backdrop-blur-sm"
         onClick={onClose}
       />
 
       <div className="min-h-full flex items-center justify-center p-2.5 sm:p-4 text-center">
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 18 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 18 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.38, ease: LUXURY_EASE }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.38, ease: LUXURY_EASE }}
           className="relative bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full text-left overflow-hidden shadow-2xl border border-gold-500/30 my-4 sm:my-8"
         >
           {/* Close button */}
@@ -81,7 +86,12 @@ export default function QuickViewModal({ product, onClose }) {
                 {/* 3D vs 2D Mode Toggle */}
                 <div className="flex items-center gap-2 mb-3">
                   <button
-                    onClick={() => setView3D(false)}
+                    onClick={() => {
+                      setView3D(false);
+                      setIsImageZoomed(false);
+                    }}
+                    type="button"
+                    aria-pressed={!view3D}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
                       !view3D
                         ? 'bg-forest-900 text-gold-300 shadow-sm'
@@ -92,7 +102,12 @@ export default function QuickViewModal({ product, onClose }) {
                     Photos
                   </button>
                   <button
-                    onClick={() => setView3D(true)}
+                    onClick={() => {
+                      setView3D(true);
+                      setIsImageZoomed(false);
+                    }}
+                    type="button"
+                    aria-pressed={view3D}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
                       view3D
                         ? 'bg-forest-900 text-gold-300 shadow-sm'
@@ -105,18 +120,49 @@ export default function QuickViewModal({ product, onClose }) {
                 </div>
 
                 {view3D ? (
-                  <ProductViewer3D product={product} height="320px" />
+                  <div ref={imageStageRef}>
+                    <ProductViewer3D product={product} height="320px" />
+                  </div>
                 ) : (
-                  <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-white border border-stone-200">
-                    <img
-                      src={product.images[activeImageIndex] || getProductImage(product)}
-                      alt={product.name}
-                      className="w-full h-full object-contain p-2 sm:p-4 object-center select-none"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = PRODUCT_PLACEHOLDER_IMAGE;
-                      }}
-                    />
+                  <div ref={imageStageRef} className="relative aspect-square w-full rounded-2xl overflow-hidden bg-white border border-stone-200">
+                    <button
+                      type="button"
+                      onClick={() => setIsImageZoomed((zoomed) => !zoomed)}
+                      aria-label={isImageZoomed ? 'Zoom product image out' : 'Zoom product image in'}
+                      aria-pressed={isImageZoomed}
+                      style={{ cursor: isImageZoomed ? 'zoom-out' : 'zoom-in' }}
+                      className="absolute inset-0 z-0 w-full h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold-500"
+                    >
+                      <div
+                        className="w-full h-full"
+                        style={{
+                          transform: `scale(${isImageZoomed ? 1.4 : 1})`,
+                          transformOrigin: 'center',
+                          transition: prefersReducedMotion ? 'none' : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
+                        }}
+                      >
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.img
+                            key={activeImageIndex}
+                            src={product.images[activeImageIndex] || getProductImage(product)}
+                            alt={product.name}
+                            initial={prefersReducedMotion ? false : { opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                            transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: LUXURY_EASE }}
+                            className="w-full h-full object-contain p-2 sm:p-4 object-center select-none"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = PRODUCT_PLACEHOLDER_IMAGE;
+                            }}
+                          />
+                        </AnimatePresence>
+                      </div>
+                    </button>
+                    <span className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full bg-white/85 px-2 py-1 text-[10px] font-semibold text-forest-900 shadow-sm pointer-events-none">
+                      {isImageZoomed ? <ZoomOut className="h-3.5 w-3.5" /> : <ZoomIn className="h-3.5 w-3.5" />}
+                      {isImageZoomed ? 'Zoom out' : 'Zoom'}
+                    </span>
                     {(product.subcategory || product.badge) && (
                       <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-forest-900/90 text-gold-300 backdrop-blur-md border border-gold-500/30">
                         {product.subcategory || product.badge}
@@ -130,9 +176,13 @@ export default function QuickViewModal({ product, onClose }) {
               {!view3D && product.images.length > 1 && (
                 <div className="flex items-center gap-2 mt-4 overflow-x-auto pb-1">
                   {product.images.map((img, idx) => (
-                    <button
+                      <button
                       key={idx}
-                      onClick={() => setActiveImageIndex(idx)}
+                        onClick={() => {
+                          setActiveImageIndex(idx);
+                          setIsImageZoomed(false);
+                        }}
+                        type="button"
                       className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-white ${
                         activeImageIndex === idx
                           ? 'border-gold-500 scale-105 shadow-md'
@@ -183,9 +233,18 @@ export default function QuickViewModal({ product, onClose }) {
                     </span>
                   </div>
                   {activeWeightObj.price !== null && activeWeightObj.price !== undefined ? (
-                    <span className="text-sm sm:text-base font-extrabold text-forest-950">
+                    <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={`${activeWeightObj.weight}-${activeWeightObj.price}`}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefersReducedMotion ? undefined : { opacity: 0, y: -3 }}
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: LUXURY_EASE }}
+                      className="text-sm sm:text-base font-extrabold text-forest-950"
+                    >
                       ₹{Number(activeWeightObj.price).toLocaleString('en-IN')}
-                    </span>
+                    </motion.span>
+                    </AnimatePresence>
                   ) : (
                     <span className="text-[10px] sm:text-[11px] text-gold-700 font-bold uppercase tracking-wider">
                       Price Coming Soon
@@ -201,9 +260,12 @@ export default function QuickViewModal({ product, onClose }) {
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       {product.weightOptions.map((opt) => (
-                        <button
+                        <motion.button
                           key={opt.weight}
                           type="button"
+                          whileHover={prefersReducedMotion ? undefined : { y: -1, scale: 1.025 }}
+                          whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                          transition={{ duration: 0.16, ease: LUXURY_EASE }}
                           onClick={() => setSelectedWeight(opt)}
                           className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
                             activeWeightObj.weight === opt.weight
@@ -221,7 +283,7 @@ export default function QuickViewModal({ product, onClose }) {
                               &bull; Price Coming Soon
                             </span>
                           )}
-                        </button>
+                        </motion.button>
                       ))}
                     </div>
                   </div>
@@ -232,19 +294,28 @@ export default function QuickViewModal({ product, onClose }) {
               <div className="pt-3 border-t border-stone-200 space-y-2.5">
                 <div className="flex items-center gap-2.5">
                   {activeWeightObj.price !== null && activeWeightObj.price !== undefined && (
-                    <button
+                    <motion.button
                       type="button"
+                      whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                      transition={{ duration: 0.3, ease: LUXURY_EASE }}
                       onClick={() => {
+                        if (!isCartPriceValid(product, activeWeightObj)) return;
+                        flyToCart(
+                          imageStageRef.current,
+                          product.images[activeImageIndex] || getProductImage(product),
+                          product.id
+                        );
                         addToCart(product, activeWeightObj, 1);
                         onClose();
                       }}
-                      className="flex-1 py-2.5 px-3 rounded-xl gold-btn font-bold text-xs tracking-wider uppercase transition-all duration-300 flex items-center justify-center gap-2 shadow-sm min-h-[36px]"
+                      className="cart-add-button flex-1 py-2.5 px-3 rounded-xl gold-btn font-bold text-xs tracking-wider uppercase transition-all duration-300 flex items-center justify-center gap-2 shadow-sm min-h-[36px]"
                     >
                       <ShoppingBag className="w-4 h-4" />
                       <span>
                         Add to Cart &bull; ₹{Number(activeWeightObj.price).toLocaleString('en-IN')}
                       </span>
-                    </button>
+                    </motion.button>
                   )}
 
                   <Link

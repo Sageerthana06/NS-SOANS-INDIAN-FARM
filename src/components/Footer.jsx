@@ -21,7 +21,7 @@ const quickLinks = [
   { label: 'About Us', to: '/about' },
   { label: 'Shop', to: '/shop' },
   { label: 'Contact Us', to: '/contact' },
-  { label: 'My Account', to: '/account' },
+  { label: 'Admin Login', to: '/admin/login' },
   { label: 'Shopping Cart', to: '/cart' }
 ];
 

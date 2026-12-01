@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Eye, ArrowRight, ShoppingBag, Check } from 'lucide-react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useWishlistStore } from '../store/wishlistStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductStore } from '../store/productStore';
 import { getProductImage, PRODUCT_PLACEHOLDER_IMAGE } from '../data/productImageMap';
 import { LUXURY_EASE } from './LuxuryMotion';
+import { isCartPriceValid, useCartFlyAnimation } from './CartFlyAnimation';
 
 export default function ProductCard({ product, onQuickView }) {
   // Subscribe to priceVersion so bulk price imports re-render cards immediately
@@ -25,30 +26,9 @@ export default function ProductCard({ product, onQuickView }) {
   const [selectedWeight, setSelectedWeight] = useState(getInitialWeight);
   const [justAdded, setJustAdded] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
-  const [tiltStyle, setTiltStyle] = useState({});
+  const productImageRef = useRef(null);
 
   const prefersReducedMotion = useReducedMotion();
-
-  const handleMouseMove = (e) => {
-    if (prefersReducedMotion) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width - 0.5;
-    const y = (e.clientY - rect.top) / rect.height - 0.5;
-    const rotateX = Number((-y * 6).toFixed(2));
-    const rotateY = Number((x * 6).toFixed(2));
-    setTiltStyle({
-      transform: `perspective(900px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-5px)`,
-      transition: 'transform 120ms ease-out'
-    });
-  };
-
-  const handleMouseLeave = () => {
-    if (prefersReducedMotion) return;
-    setTiltStyle({
-      transform: 'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)',
-      transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
-    });
-  };
 
   // If prices hydrate asynchronously or update via HMR, auto-select the first priced variant
   // when the currently selected variant has no price.
@@ -69,15 +49,26 @@ export default function ProductCard({ product, onQuickView }) {
     getInitialWeight();
 
   const addToCart = useCartStore((state) => state.addToCart);
+  const flyToCart = useCartFlyAnimation();
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist(product.id));
 
   const handleAddToCartClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!isCartPriceValid(product, activeWeightObj)) return;
+    flyToCart(productImageRef.current, '', product.id);
     addToCart(product, activeWeightObj, 1);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 950);
+  };
+
+  const handleCardPointerMove = (event) => {
+    if (event.nativeEvent.pointerType !== 'mouse') return;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty('--product-spotlight-x', `${event.clientX - bounds.left}px`);
+    event.currentTarget.style.setProperty('--product-spotlight-y', `${event.clientY - bounds.top}px`);
   };
 
   const handleWishlistClick = (e) => {
@@ -98,12 +89,11 @@ export default function ProductCard({ product, onQuickView }) {
     <motion.div
       initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
       whileInView={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+      whileHover={prefersReducedMotion ? undefined : { y: -5, scale: 1.004 }}
       viewport={{ once: true, amount: 0.12 }}
       transition={{ duration: 0.55, ease: LUXURY_EASE }}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      style={tiltStyle}
-      className="product-card group relative flex flex-col justify-between bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 md:p-4 border border-stone-200/80 shadow-xs hover:shadow-luxury-hover hover:border-gold-500/40 transition-all duration-300 card-hover-3d min-w-0 w-full h-full"
+      onPointerMove={handleCardPointerMove}
+      className="product-card group relative flex flex-col justify-between bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 md:p-4 border border-stone-200/80 shadow-xs hover:shadow-luxury-hover hover:border-gold-500/40 transition-shadow transition-colors duration-300 min-w-0 w-full h-full"
     >
       {/* Top Media & Badges */}
       <div className="flex flex-col flex-1 min-w-0">
@@ -112,13 +102,16 @@ export default function ProductCard({ product, onQuickView }) {
             <div className="absolute inset-0 animate-shimmer bg-stone-100/70 pointer-events-none" aria-hidden="true" />
           )}
           <Link to={`/product/${product.slug}`} className="block w-full h-full product-img-float">
-            <img
+            <motion.img
+              ref={productImageRef}
               src={getProductImage(product)}
               alt={product.name}
               onLoad={() => setImageLoaded(true)}
-              className={`w-full h-full object-contain p-1.5 sm:p-2 group-hover:scale-108 transition-all duration-500 ease-out select-none ${
-                imageLoaded ? 'opacity-100' : 'opacity-0'
-              }`}
+              initial={false}
+              animate={{ opacity: imageLoaded ? 1 : 0, scale: imageLoaded ? 1 : 0.97 }}
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.045 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.38, ease: LUXURY_EASE }}
+              className="w-full h-full object-contain p-1.5 sm:p-2 select-none"
               loading="lazy"
               onError={(e) => {
                 e.currentTarget.onerror = null;
@@ -192,9 +185,12 @@ export default function ProductCard({ product, onQuickView }) {
         {product.weightOptions && product.weightOptions.length > 0 && (
           <div className="flex flex-wrap items-center gap-1 mb-2.5">
             {product.weightOptions.map((opt) => (
-              <button
+              <motion.button
                 key={opt.weight}
                 type="button"
+                whileHover={prefersReducedMotion ? undefined : { y: -1, scale: 1.035 }}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                transition={{ duration: 0.16, ease: LUXURY_EASE }}
                 onClick={() => setSelectedWeight(opt)}
                 className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-medium border transition-all duration-150 ${
                   activeWeightObj.weight === opt.weight
@@ -203,7 +199,7 @@ export default function ProductCard({ product, onQuickView }) {
                 }`}
               >
                 {opt.weight}
-              </button>
+              </motion.button>
             ))}
           </div>
         )}
@@ -224,15 +220,18 @@ export default function ProductCard({ product, onQuickView }) {
 
           <div className="text-right shrink-0">
             {activeWeightObj?.price !== null && activeWeightObj?.price !== undefined ? (
-              <motion.span
-                key={activeWeightObj.weight}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: LUXURY_EASE }}
-                className="inline-block text-xs sm:text-[13px] font-black text-forest-950 whitespace-nowrap"
-              >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={`${activeWeightObj.weight}-${activeWeightObj.price}`}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -3 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: LUXURY_EASE }}
+                  className="inline-block text-xs sm:text-[13px] font-black text-forest-950 whitespace-nowrap"
+                >
                 ₹{Number(activeWeightObj.price).toLocaleString('en-IN')}
-              </motion.span>
+                </motion.span>
+              </AnimatePresence>
             ) : (
               <span className="text-[10px] sm:text-[11px] font-bold text-gold-700 whitespace-nowrap">
                 Price Coming Soon
@@ -246,19 +245,28 @@ export default function ProductCard({ product, onQuickView }) {
           {activeWeightObj?.price !== null && activeWeightObj?.price !== undefined && (
             <motion.button
               type="button"
-              whileHover={prefersReducedMotion ? undefined : { scale: 1.06 }}
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.035 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
+              animate={
+                justAdded && !prefersReducedMotion
+                  ? { scale: [1, 0.9, 1.08, 1] }
+                  : { scale: 1 }
+              }
+              transition={{ duration: 0.38, ease: LUXURY_EASE }}
               onClick={handleAddToCartClick}
-              title={`Add ${product.name} (${activeWeightObj.weight}) to Cart`}
-              aria-label={`Add ${product.name} (${activeWeightObj.weight}) to Cart`}
-              className={`p-1.5 sm:p-2 rounded-xl border transition-all duration-250 shrink-0 min-h-[32px] sm:min-h-[34px] flex items-center justify-center px-2.5 ${
+              title={justAdded ? `${product.name} added to cart` : `Add ${product.name} (${activeWeightObj.weight}) to Cart`}
+              aria-label={justAdded ? `${product.name} added to cart` : `Add ${product.name} (${activeWeightObj.weight}) to Cart`}
+              className={`cart-add-button p-1.5 sm:p-2 rounded-xl border transition-all duration-250 shrink-0 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 ${
                 justAdded
                   ? 'bg-emerald-700 text-gold-200 border-gold-400 shadow-md'
                   : 'bg-forest-900 hover:bg-forest-950 text-gold-300 border-gold-500/30'
               }`}
             >
               {justAdded ? (
-                <Check className="w-3.5 h-3.5 text-gold-300" />
+                <>
+                  <Check className="w-3.5 h-3.5 text-gold-300" />
+                  <span aria-live="polite" className="text-[10px] font-bold">Added</span>
+                </>
               ) : (
                 <ShoppingBag className="w-3.5 h-3.5" />
               )}

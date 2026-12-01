@@ -258,7 +258,7 @@ async function runQAAudit() {
     await page.goto(`${baseUrl}/checkout`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('div[class*="bg-amber-50"]', { timeout: 10000 });
     const checkoutBanner = await page.$eval('div[class*="bg-amber-50"]', (el) => el.textContent);
-    assert(checkoutBanner.includes('FRONTEND DEMO CHECKOUT ONLY'), 'Prominent Frontend Demo notice is displayed on Checkout', checkoutBanner);
+    assert(checkoutBanner.includes('Online checkout is currently unavailable'), 'Checkout explains that online order placement is unavailable', checkoutBanner);
 
     // Switch payment method to COD
     await page.evaluate(() => {
@@ -268,21 +268,20 @@ async function runQAAudit() {
     await new Promise((r) => setTimeout(r, 300));
     assert(true, 'Switched payment method to Cash on Delivery');
 
-    // Place Demo Order
+    // Continue to customer care without creating an unverified order
     await page.evaluate(() => {
-      const placeBtn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('Place Order'));
-      if (placeBtn) placeBtn.click();
+      const contactLink = Array.from(document.querySelectorAll('a')).find((a) => a.textContent.includes('Contact us to arrange your order'));
+      if (contactLink) contactLink.click();
     });
-    await new Promise((r) => setTimeout(r, 2000));
+    await page.waitForFunction(() => location.pathname === '/contact', { timeout: 10000 });
+    const savedCart = await page.evaluate(() => JSON.parse(localStorage.getItem('ns_soans_cart_v1') || '[]'));
+    assert(savedCart.length > 0, 'Contact handoff leaves the cart intact');
 
-    const currentUrl = page.url();
-    assert(currentUrl.includes('/order-confirmation/'), 'Redirected to Order Confirmation page after order placement', currentUrl);
-
-    const orderConfirmedH1 = await page.$eval('h1', (el) => el.textContent.trim());
-    assert(orderConfirmedH1.includes('Order #') && orderConfirmedH1.includes('Confirmed!'), 'Order reference ID and confirmation generated', orderConfirmedH1);
-
-    const stepperCount = await page.$$eval('div[class*="max-w-3xl"] div[class*="grid-cols-4"] > div', (els) => els.length);
-    assert(stepperCount === 4, '4-stage fulfillment tracking stepper displayed on confirmation', `Stages: ${stepperCount}`);
+    await page.goto(`${baseUrl}/order-confirmation/unverified`, { waitUntil: 'domcontentloaded' });
+    const orderStatusHeading = await page.$eval('h1', (el) => el.textContent.trim());
+    assert(orderStatusHeading.includes('We can’t verify this order'), 'Order status route does not show unverified payment success', orderStatusHeading);
+    const falsePaidSummary = await page.evaluate(() => document.body.innerText.includes('Total Paid'));
+    assert(!falsePaidSummary, 'Unverified order route does not show a paid total');
 
     // ----------------------------------------------------
     // TEST 10: Information & Content Pages

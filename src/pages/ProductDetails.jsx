@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Heart,
@@ -12,7 +12,10 @@ import {
   ChevronRight,
   Phone,
   Package,
-  ShoppingBag
+  ShoppingBag,
+  ZoomIn,
+  ZoomOut,
+  Check
 } from 'lucide-react';
 import ProductViewer3D from '../three/ProductViewer3D';
 import ProductCard from '../components/ProductCard';
@@ -24,6 +27,7 @@ import { useWishlistStore } from '../store/wishlistStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductStore } from '../store/productStore';
 import { getProductImage, PRODUCT_PLACEHOLDER_IMAGE } from '../data/productImageMap';
+import { isCartPriceValid, useCartFlyAnimation } from '../components/CartFlyAnimation';
 
 export default function ProductDetails() {
   const { slug } = useParams();
@@ -32,6 +36,8 @@ export default function ProductDetails() {
   // Subscribe to priceVersion for real-time bulk price synchronization
   const priceVersion = useProductStore((state) => state.priceVersion);
   const addToCart = useCartStore((state) => state.addToCart);
+  const flyToCart = useCartFlyAnimation();
+  const productImageStageRef = useRef(null);
 
   const product = products.find((p) => p.slug === slug) || products[0];
 
@@ -65,6 +71,8 @@ export default function ProductDetails() {
     getInitialWeight(product);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [isImageZoomed, setIsImageZoomed] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
   const [activeViewMode, setActiveViewMode] = useState('2d'); // '2d' or '3d'
   const [activeTab, setActiveTab] = useState('description');
   const [pincodeInput, setPincodeInput] = useState('');
@@ -80,6 +88,7 @@ export default function ProductDetails() {
       setSelectedWeight(getInitialWeight(product));
     }
     setActiveImageIndex(0);
+    setIsImageZoomed(false);
     setActiveViewMode('2d');
     window.scrollTo(0, 0);
   }, [slug, product]);
@@ -94,6 +103,18 @@ export default function ProductDetails() {
       valid: true,
       message: `Delivery available to ${pincodeInput.trim()} in 2–4 business days.`
     });
+  };
+
+  const handleAddToCart = () => {
+    if (!isCartPriceValid(product, activeWeightObj)) return;
+    flyToCart(
+      productImageStageRef.current,
+      product.images[activeImageIndex] || getProductImage(product),
+      product.id
+    );
+    addToCart(product, activeWeightObj, 1);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 950);
   };
 
   // Related products from same subcategory or category
@@ -135,7 +156,10 @@ export default function ProductDetails() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 p-1 rounded-2xl bg-white border border-stone-200 shadow-sm">
                 <button
-                  onClick={() => setActiveViewMode('2d')}
+                  onClick={() => {
+                    setActiveViewMode('2d');
+                    setIsImageZoomed(false);
+                  }}
                   className={`px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
                     activeViewMode === '2d'
                       ? 'bg-forest-900 text-gold-300 shadow-md'
@@ -146,7 +170,10 @@ export default function ProductDetails() {
                   Product Photos
                 </button>
                 <button
-                  onClick={() => setActiveViewMode('3d')}
+                  onClick={() => {
+                    setActiveViewMode('3d');
+                    setIsImageZoomed(false);
+                  }}
                   className={`px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
                     activeViewMode === '3d'
                       ? 'bg-forest-900 text-gold-300 shadow-md'
@@ -167,26 +194,49 @@ export default function ProductDetails() {
 
             {/* Visual Viewport */}
             {activeViewMode === '3d' ? (
-              <ProductViewer3D product={product} height="520px" />
+              <div ref={productImageStageRef}>
+                <ProductViewer3D product={product} height="520px" />
+              </div>
             ) : (
-              <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-white border border-stone-200/80 shadow-md group">
-                <AnimatePresence mode="wait">
-                  <motion.img
-                    key={activeImageIndex}
-                    initial={prefersReducedMotion ? false : { opacity: 0, scale: 1.02 }}
-                    animate={prefersReducedMotion ? undefined : { opacity: 1, scale: 1 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0 }}
-                    transition={{ duration: 0.35, ease: LUXURY_EASE }}
-                    src={product.images[activeImageIndex] || getProductImage(product)}
-                    alt={product.name}
-                    className="w-full h-full object-contain p-4 sm:p-6 object-center group-hover:scale-105 transition-transform duration-700 ease-out select-none"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = PRODUCT_PLACEHOLDER_IMAGE;
-                    }}
-                  />
-                </AnimatePresence>
-
+              <div ref={productImageStageRef} className="relative aspect-square w-full rounded-3xl overflow-hidden bg-white border border-stone-200/80 shadow-md group">
+                  <button
+                    type="button"
+                    onClick={() => setIsImageZoomed((zoomed) => !zoomed)}
+                    aria-label={isImageZoomed ? 'Zoom product image out' : 'Zoom product image in'}
+                    aria-pressed={isImageZoomed}
+                    style={{ cursor: isImageZoomed ? 'zoom-out' : 'zoom-in' }}
+                    className="absolute inset-0 z-0 w-full h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold-500"
+                  >
+                    <div
+                      className="w-full h-full"
+                      style={{
+                        transform: `scale(${isImageZoomed ? 1.45 : 1})`,
+                        transformOrigin: 'center',
+                        transition: prefersReducedMotion ? 'none' : 'transform 350ms cubic-bezier(0.22, 1, 0.36, 1)'
+                      }}
+                    >
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.img
+                          key={activeImageIndex}
+                          initial={prefersReducedMotion ? false : { opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                          transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: LUXURY_EASE }}
+                          src={product.images[activeImageIndex] || getProductImage(product)}
+                          alt={product.name}
+                          className="w-full h-full object-contain p-4 sm:p-6 object-center select-none"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = PRODUCT_PLACEHOLDER_IMAGE;
+                          }}
+                        />
+                      </AnimatePresence>
+                    </div>
+                  </button>
+                  <span className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-full bg-white/85 px-2.5 py-1 text-[10px] font-semibold text-forest-900 shadow-sm pointer-events-none">
+                    {isImageZoomed ? <ZoomOut className="h-3.5 w-3.5" /> : <ZoomIn className="h-3.5 w-3.5" />}
+                    {isImageZoomed ? 'Click to zoom out' : 'Click to zoom'}
+                  </span>
                 {/* Wishlist Button Overlay */}
                 <button
                   onClick={() => toggleWishlist(product.id)}
@@ -208,7 +258,10 @@ export default function ProductDetails() {
                 {product.images.map((img, idx) => (
                   <button
                     key={idx}
-                    onClick={() => setActiveImageIndex(idx)}
+                    onClick={() => {
+                      setActiveImageIndex(idx);
+                      setIsImageZoomed(false);
+                    }}
                     className={`w-20 h-20 rounded-2xl overflow-hidden border-2 transition-all shrink-0 ${
                       activeImageIndex === idx
                         ? 'border-gold-500 scale-105 shadow-md'
@@ -283,9 +336,18 @@ export default function ProductDetails() {
               </div>
               {activeWeightObj.price !== null && activeWeightObj.price !== undefined ? (
                 <div className="text-right shrink-0">
-                  <span className="text-lg sm:text-xl font-extrabold text-forest-950 block">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={`${activeWeightObj.weight}-${activeWeightObj.price}`}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefersReducedMotion ? undefined : { opacity: 0, y: -3 }}
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: LUXURY_EASE }}
+                      className="text-lg sm:text-xl font-extrabold text-forest-950 block"
+                    >
                     ₹{Number(activeWeightObj.price).toLocaleString('en-IN')}
-                  </span>
+                    </motion.span>
+                  </AnimatePresence>
                   <span className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700">
                     In Stock
                   </span>
@@ -310,9 +372,12 @@ export default function ProductDetails() {
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                   {product.weightOptions.map((opt) => (
-                    <button
+                    <motion.button
                       key={opt.weight}
                       type="button"
+                      whileHover={prefersReducedMotion ? undefined : { y: -1, scale: 1.025 }}
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                      transition={{ duration: 0.16, ease: LUXURY_EASE }}
                       onClick={() => setSelectedWeight(opt)}
                       className={`px-3 py-2 rounded-xl border text-center transition-all ${
                         activeWeightObj.weight === opt.weight
@@ -342,7 +407,7 @@ export default function ProductDetails() {
                           Price Coming Soon
                         </span>
                       )}
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
               </div>
@@ -352,17 +417,25 @@ export default function ProductDetails() {
             <div className="space-y-2.5 pt-1">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 {activeWeightObj.price !== null && activeWeightObj.price !== undefined ? (
-                  <button
+                  <motion.button
                     type="button"
-                    onClick={() => addToCart(product, activeWeightObj, 1)}
-                    className="flex-1 py-3 px-5 rounded-xl gold-btn font-bold text-xs uppercase tracking-wider transition-all duration-300 flex items-center justify-center gap-2 shadow-md"
+                    whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                    animate={justAdded && !prefersReducedMotion ? { scale: [1, 0.98, 1.02, 1] } : { scale: 1 }}
+                    transition={{ duration: 0.32, ease: LUXURY_EASE }}
+                    onClick={handleAddToCart}
+                    className={`cart-add-button flex-1 py-3 px-5 rounded-xl ${justAdded ? 'bg-forest-900 text-gold-200 border border-gold-500/50' : 'gold-btn'} font-bold text-xs uppercase tracking-wider transition-all duration-300 flex items-center justify-center gap-2 shadow-md`}
                   >
-                    <ShoppingBag className="w-4 h-4" />
-                    <span>
+                    {justAdded ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
+                    <span aria-live="polite">
+                      {justAdded ? 'Added to Cart' : (
+                        <>
                       Add to Cart ({activeWeightObj.weight}) &bull; ₹
                       {Number(activeWeightObj.price).toLocaleString('en-IN')}
+                        </>
+                      )}
                     </span>
-                  </button>
+                  </motion.button>
                 ) : (
                   <Link
                     to="/contact"

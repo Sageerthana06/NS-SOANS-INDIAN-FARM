@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Clock,
@@ -14,6 +14,7 @@ import { recipes } from '../data/recipes';
 import { products } from '../data/products';
 import { useCartStore } from '../store/cartStore';
 import { Reveal } from '../components/LuxuryMotion';
+import { isCartPriceValid, useCartFlyAnimation } from '../components/CartFlyAnimation';
 
 export default function RecipeDetails() {
   const { slug } = useParams();
@@ -22,9 +23,12 @@ export default function RecipeDetails() {
 
   const [addedAnimation, setAddedAnimation] = useState(false);
   const addToCart = useCartStore((state) => state.addToCart);
+  const flyToCart = useCartFlyAnimation();
+  const featuredImageRef = useRef(null);
 
   const handleAddFeaturedProduct = () => {
-    if (featuredProd) {
+    if (featuredProd && isCartPriceValid(featuredProd)) {
+      flyToCart(featuredImageRef.current, '', featuredProd.id);
       addToCart(featuredProd);
       setAddedAnimation(true);
       setTimeout(() => setAddedAnimation(false), 1500);
@@ -107,6 +111,7 @@ export default function RecipeDetails() {
           <Reveal className="bg-forest-950 text-white rounded-3xl p-6 sm:p-8 border border-gold-500/30 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-6" delay={0.08}>
             <Link to={`/product/${featuredProd.slug}`} className="flex items-center gap-4 group">
               <img
+                ref={featuredImageRef}
                 src={featuredProd.images[0]}
                 alt={featuredProd.name}
                 className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl object-cover border border-gold-500/30 shrink-0 group-hover:scale-105 transition-transform"
@@ -129,7 +134,7 @@ export default function RecipeDetails() {
 
             <button
               onClick={handleAddFeaturedProduct}
-              className={`gold-btn px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider shrink-0 flex items-center gap-2 shadow-md ${
+              className={`cart-add-button gold-btn px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider shrink-0 flex items-center gap-2 shadow-md ${
                 addedAnimation ? 'bg-emerald-700 text-white' : ''
               }`}
             >
