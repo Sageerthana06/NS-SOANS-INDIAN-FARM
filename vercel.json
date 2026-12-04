@@ -1,3 +1,4 @@
+
 {
   "framework": "vite",
   "buildCommand": "npm run build",
@@ -22,6 +23,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/v1/(.*)",
+      "destination": "https://ns-soans-indian-farm-backend.onrender.com/api/v1/$1"
+    },
     {
       "source": "/((?!api/|assets/|images/|videos/|logo).*)",
       "destination": "/index.html"
