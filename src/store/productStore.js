@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { products } from '../data/products.js';
+import { mergeProductImages } from '../data/productImageMap.js';
+import { categories, subcategories } from '../data/categories.js';
 import initialPriceDatabase from '../data/priceDatabase.json' with { type: 'json' };
 import initialHistoryData from '../data/priceImportHistory.json' with { type: 'json' };
 import { normalizeWeightKey } from '../utils/excelPriceParser.js';
@@ -7,6 +9,79 @@ import { useCartStore } from './cartStore.js';
 
 export const PRICE_OVERRIDES_STORAGE_KEY = 'ns_soans_price_overrides_v1';
 export const PRICE_HISTORY_STORAGE_KEY = 'ns_soans_price_import_history_v1';
+const apiBaseUrl = String(
+  import.meta.env?.VITE_API_BASE_URL || (import.meta.env?.DEV ? 'http://localhost:4000/api/v1' : '/api/v1')
+).replace(/\/+$/, '');
+
+export function syncCatalogueFromServer(catalogue, serverProducts, hiddenProductIds = []) {
+  if (!Array.isArray(serverProducts)) return false;
+  const localProductsById = new Map(catalogue.map((product) => [product.id, product]));
+  for (const serverProduct of serverProducts) {
+    const localProduct = localProductsById.get(serverProduct.id);
+    const images = mergeProductImages(serverProduct.images, localProduct?.images);
+    if (localProduct) {
+      Object.assign(localProduct, serverProduct, { images });
+    } else {
+      const newProduct = { ...serverProduct, images };
+      catalogue.push(newProduct);
+      localProductsById.set(newProduct.id, newProduct);
+    }
+  }
+  for (const hiddenId of hiddenProductIds) {
+    const product = localProductsById.get(hiddenId);
+    if (product) product.isActive = false;
+  }
+  return serverProducts.length > 0 || hiddenProductIds.length > 0;
+}
+
+function syncCategoryCatalogue() {
+  const grouped = new Map();
+  for (const product of products) {
+    if (product.isActive === false || product.isDeleted === true || !product.category) continue;
+    const key = product.category.toLocaleLowerCase();
+    const group = grouped.get(key) || {
+      name: product.category,
+      slug: product.categorySlug || product.category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+      collection: product.collection,
+      count: 0
+    };
+    group.count += 1;
+    grouped.set(key, group);
+  }
+
+  for (let index = categories.length - 1; index >= 0; index -= 1) {
+    if (!grouped.has(categories[index].name.toLocaleLowerCase())) categories.splice(index, 1);
+  }
+  for (const group of grouped.values()) {
+    const category = categories.find((entry) => entry.name.toLocaleLowerCase() === group.name.toLocaleLowerCase());
+    if (category) {
+      Object.assign(category, {
+        id: group.slug,
+        slug: group.slug,
+        collection: group.collection,
+        itemCount: group.count
+      });
+    } else {
+      categories.push({
+        id: group.slug,
+        slug: group.slug,
+        name: group.name,
+        collection: group.collection,
+        badge: group.name,
+        description: '',
+        image: `/images/categories/${group.slug}.webp`,
+        itemCount: group.count
+      });
+    }
+  }
+  subcategories.splice(0, subcategories.length, ...categories.map((category) => ({
+    id: category.slug,
+    name: category.name,
+    collection: category.collection,
+    categorySlug: category.slug,
+    count: category.itemCount
+  })));
+}
 
 /**
  * Apply a { [productId]: { [weightLabel]: price } } map onto the catalogue in place.
@@ -56,7 +131,7 @@ applyPriceOverridesToCatalogue(products, initialPriceDatabase);
 
 /**
  * Compute a strict deterministic fingerprint of all NON-PRICE fields across the entire
- * 124-product catalogue. Used by the transaction manager to guarantee that a bulk price
+ * 123-product catalogue. Used by the transaction manager to guarantee that a bulk price
  * import NEVER alters product names, descriptions, images, categories, IDs, stock, or variants.
  */
 export function computeNonPriceCatalogueFingerprint(catalogue) {
@@ -162,11 +237,47 @@ export const useProductStore = create((set, get) => ({
   priceVersion: 1,
   importHistory: getInitialImportHistory(),
 
+  applyAdminProducts: (updatedProducts) => {
+    if (!syncCatalogueFromServer(products, updatedProducts)) return;
+    syncCategoryCatalogue();
+    useCartStore.getState().syncCartPricesWithCatalogue(products);
+    set((state) => ({ priceVersion: state.priceVersion + 1 }));
+  },
+
+  markAdminProductDeleted: (productId) => {
+    const product = products.find((entry) => entry.id === productId);
+    if (product) {
+      product.isActive = false;
+      product.isDeleted = true;
+      syncCategoryCatalogue();
+      useCartStore.getState().syncCartPricesWithCatalogue(products);
+      set((state) => ({ priceVersion: state.priceVersion + 1 }));
+    }
+  },
+
   /**
    * Fetch public server-side price overrides if the Vite API is running
    */
   syncFromServer: async () => {
     if (typeof window === 'undefined') return;
+    let stockSynced = false;
+    try {
+      const stockResponse = await fetch(`${apiBaseUrl}/products?limit=200`);
+      if (!stockResponse.ok) {
+        throw new Error(`Product stock service returned HTTP ${stockResponse.status}.`);
+      }
+      const stockPayload = await stockResponse.json();
+      stockSynced = syncCatalogueFromServer(
+        products,
+        stockPayload?.data,
+        stockPayload?.hiddenProductIds
+      );
+      if (stockSynced) syncCategoryCatalogue();
+    } catch (error) {
+      console.error('Unable to synchronize live product stock; catalogue quantities may be stale.', error);
+    }
+    useCartStore.getState().syncCartPricesWithCatalogue(products, stockSynced);
+    if (stockSynced) set({ priceVersion: get().priceVersion + 1 });
     try {
       const res = await fetch('/api/catalog/prices');
       if (!res.ok) return;
@@ -178,7 +289,7 @@ export const useProductStore = create((set, get) => ({
         } catch {
           // Ignore storage quota errors
         }
-        useCartStore.getState().syncCartPricesWithCatalogue(products);
+        useCartStore.getState().syncCartPricesWithCatalogue(products, stockSynced);
       }
       if (data && Array.isArray(data.history) && data.history.length > 0) {
         const currentHistory = get().importHistory;
@@ -189,10 +300,9 @@ export const useProductStore = create((set, get) => ({
         }
       }
       set({ priceVersion: get().priceVersion + 1 });
-    } catch {
-      // Static build / offline mode — bundled initialPriceDatabase already hydrated products
-      applyPriceOverridesToCatalogue(products, initialPriceDatabase);
-      useCartStore.getState().syncCartPricesWithCatalogue(products);
+    } catch (error) {
+      console.error('Unable to synchronize saved price overrides; keeping current catalogue prices.', error);
+      useCartStore.getState().syncCartPricesWithCatalogue(products, stockSynced);
       set({ priceVersion: get().priceVersion + 1 });
     }
   },

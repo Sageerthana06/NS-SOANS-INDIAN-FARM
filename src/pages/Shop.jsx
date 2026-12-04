@@ -20,7 +20,7 @@ import { useProductStore } from '../store/productStore';
 const ITEMS_PER_PAGE = 200;
 
 export default function Shop() {
-  useProductStore((state) => state.priceVersion);
+  const catalogueVersion = useProductStore((state) => state.priceVersion);
   const [searchParams, setSearchParams] = useSearchParams();
   const prefersReducedMotion = useReducedMotion();
 
@@ -61,7 +61,7 @@ export default function Shop() {
   // Reset pagination to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCollection, selectedCategory, searchQuery, sortBy]);
+  }, [selectedCollection, selectedCategory, searchQuery, sortBy, catalogueVersion]);
 
   // Visible categories based on selected collection
   const availableCategories = useMemo(() => {
@@ -72,12 +72,13 @@ export default function Shop() {
       return categories.filter((c) => c.collection === 'organic');
     }
     return categories;
-  }, [selectedCollection]);
+  }, [selectedCollection, catalogueVersion]);
 
   // Filter & Sort Logic
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
+        if (p.isActive === false || p.isDeleted === true) return false;
         // Collection filter
         if (selectedCollection === 'masala' && p.collection !== 'masala') return false;
         if ((selectedCollection === 'organic' || selectedCollection === 'farm') && p.collection !== 'organic') return false;
@@ -101,7 +102,7 @@ export default function Shop() {
         if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
         return 0; // default / featured
       });
-  }, [selectedCollection, selectedCategory, searchQuery, sortBy]);
+  }, [selectedCollection, selectedCategory, searchQuery, sortBy, catalogueVersion]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const paginatedProducts = filteredProducts.slice(
@@ -109,8 +110,8 @@ export default function Shop() {
     currentPage * ITEMS_PER_PAGE
   );
 
-  const masalaCount = useMemo(() => products.filter((p) => p.collection === 'masala').length, []);
-  const farmCount = useMemo(() => products.filter((p) => p.collection === 'organic').length, []);
+  const masalaCount = useMemo(() => products.filter((p) => p.collection === 'masala' && p.isActive !== false && p.isDeleted !== true).length, [catalogueVersion]);
+  const farmCount = useMemo(() => products.filter((p) => p.collection === 'organic' && p.isActive !== false && p.isDeleted !== true).length, [catalogueVersion]);
 
   const handleClearFilters = () => {
     setSelectedCategory('all');
@@ -146,7 +147,7 @@ export default function Shop() {
 
           <div className="mt-4 sm:mt-0 flex flex-col sm:items-end justify-center gap-1">
             <span className="text-xs font-bold text-stone-500">
-              Showing <span className="text-forest-950 font-black">{filteredProducts.length}</span> of {products.length} Products
+              Showing <span className="text-forest-950 font-black">{filteredProducts.length}</span> of {products.filter((product) => product.isActive !== false && product.isDeleted !== true).length} Products
             </span>
             <span className="text-[11px] text-gold-700 font-semibold">
               {masalaCount} Masala Products &bull; {farmCount} Farm Products

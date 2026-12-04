@@ -107,12 +107,12 @@ export default function ProductDetails() {
 
   const handleAddToCart = () => {
     if (!isCartPriceValid(product, activeWeightObj)) return;
+    if (!addToCart(product, activeWeightObj, 1)) return;
     flyToCart(
       productImageStageRef.current,
       product.images[activeImageIndex] || getProductImage(product),
       product.id
     );
-    addToCart(product, activeWeightObj, 1);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 950);
   };

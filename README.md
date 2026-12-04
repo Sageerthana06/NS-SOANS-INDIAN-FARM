@@ -45,16 +45,18 @@ Uniting the generational, slow-roasted masala heritage of **NS SOANS Masalas** (
    - Dynamic multi-variant weight selection with real-time price re-calculation.
    - Rich filtering by Brand, Category, Price Range Slider, Best Seller tag, and instant keyword search.
 
-4. **Complete E-Commerce Flow (Frontend Simulated):**
+4. **Shopping, Checkout & Order Management:**
    - Slide-over animated Cart Drawer with free shipping progress threshold (₹999).
-   - Dedicated Cart page (`/cart`) with order notes and instant coupons (`SOANS10`, `FARM20`, `FREESHIP`).
-   - Checkout Flow (`/checkout`) modeled after Two Brothers reference:
-     - Step 1: Contact Details
-     - Step 2: Shipping Address (India with states + International country picker)
-     - Step 3: Shipping Method (Standard Surface, Express Air Cargo, International DHL/FedEx)
-     - Step 4: Payment Method UI (UPI / QR Demo, Card Mockup, NetBanking, Cash on Delivery)
-     - Clear Demo Notices: "No real payments processed or collected".
-   - Order Confirmation Page (`/order-confirmation/:orderId`) with confetti celebration, generated Order ID, live 4-stage tracking stepper, and printable PDF invoice action.
+   - Variant-level stock checks, persistent cart, item removal, quantity controls, coupons and server-priced totals.
+   - Checkout (`/checkout`) collects customer contact and delivery details; Cash on Delivery is the only supported payment method.
+   - Backend order records calculate prices and totals from the database, reserve stock transactionally, and generate unique order numbers.
+   - Order confirmation uses a private access token; the order number alone does not grant access to personal order details.
+   - Authenticated admin order management (`/admin/orders`) supports live database statistics, status tabs, search/date/payment filters, order details, lifecycle changes, manual payment updates, internal notes and audit history.
+   - Customer management (`/admin/customers`) groups actual checkout records by email and provides customer order history; customer registration dates are not collected or inferred.
+   - A shared branded admin shell uses the existing NS SOANS logo and preserves the price-management tools. Inventory, reports and settings links are visibly unavailable until those modules exist.
+   - Admin order statistics and customer endpoints require the existing HttpOnly admin session. Admin logout invalidates that session.
+   - Database migration required: run the backend Prisma migration to add order notes, private confirmation-token hashes and order audit events.
+   - Customer accounts/order history and online payment processing are not implemented; no online payment is represented as completed.
 
 5. **Complete Suite of Navigation Pages:**
    - Home (`/`)
@@ -69,7 +71,7 @@ Uniting the generational, slow-roasted masala heritage of **NS SOANS Masalas** (
    - Farm Stories & Soil Blog (`/stories` & `/stories/:slug`)
    - Customer Contact & Map (`/contact`)
    - Saved Wishlist (`/wishlist`)
-   - Customer Portal (`/account`, `/login`, `/register`)
+   - Authenticated Admin Orders (`/admin/orders`)
    - Frequently Asked Questions (`/faq`)
    - Legal Policies (`/shipping-policy`, `/refund-policy`, `/privacy-policy`, `/terms`)
 

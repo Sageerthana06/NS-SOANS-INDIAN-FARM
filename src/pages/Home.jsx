@@ -18,7 +18,6 @@ import {
   Quote
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import ProductCard from '../components/ProductCard';
 import ProductCarousel from '../components/ProductCarousel';
 import CategoryCard from '../components/CategoryCard';
 import QuickViewModal from '../components/QuickViewModal';
@@ -27,36 +26,7 @@ import { products } from '../data/products';
 import { categories } from '../data/categories';
 import { reviews } from '../data/reviews';
 import { getProductImage, PRODUCT_PLACEHOLDER_IMAGE } from '../data/productImageMap';
-
-// Curated 8 Featured Products: Balanced 4 Masala + 4 Farm Products
-const FEATURED_PRODUCT_IDS = [
-  // 4 Authentic Masala Products
-  'masala-1-lover-s-tea',
-  'masala-12-ns-special-garam-masala',
-  'masala-29-kundapura-chicken-ghee-roast',
-  'masala-21-ns-special-sambar-powder',
-  // 4 Pure Farm Harvest Products
-  'farm-2-ns-a2-desi-cow-ghee-bilona-method',
-  'farm-12-ns-sunflower-oil-i-cold-pressed',
-  'farm-41-ns-single-origin-lakadong-turmic-powder',
-  'farm-45-ns-stony-ambemohar-rice'
-];
-
-// Curated 12 Signature Products for the Interactive Auto-Moving Carousel (6 Masala + 6 Farm)
-const CAROUSEL_PRODUCT_IDS = [
-  'masala-1-lover-s-tea',
-  'farm-2-ns-a2-desi-cow-ghee-bilona-method',
-  'masala-4-ns-special-black-salt',
-  'farm-30-ns-forest-honey-multifloral',
-  'masala-5-ns-special-kabooli-chhole-masala',
-  'farm-15-virgin-coconut-oil',
-  'masala-44-kundapura-chicken-angara',
-  'farm-43-low-gi-rice-kalanamak-varity-ns',
-  'masala-53-kundapura-biryani-kit',
-  'farm-57-ns-creamy-peanut-butter',
-  'masala-61-ginger-garlic-paste',
-  'farm-63-ns-pink-salt-himalaya'
-];
+import { useProductStore } from '../store/productStore';
 
 // 3 Hero Spotlight Products (Real Catalogue Items)
 const HERO_SPOTLIGHT_IDS = [
@@ -66,30 +36,22 @@ const HERO_SPOTLIGHT_IDS = [
 ];
 
 export default function Home() {
+  useProductStore((state) => state.priceVersion);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const heroVideoRef = useRef(null);
   const brandVideoRef = useRef(null);
   const prefersReducedMotion = useReducedMotion();
 
-  // Curated 8 products for Home Page showcase
-  const featuredProducts = FEATURED_PRODUCT_IDS.map((id) =>
-    products.find((p) => p.id === id)
-  ).filter(Boolean);
-
-  // Curated 12 products for the interactive auto-moving carousel
-  const carouselProducts = CAROUSEL_PRODUCT_IDS.map((id) =>
-    products.find((p) => p.id === id)
-  ).filter(Boolean);
-
   // 3 Hero spotlight products
   const heroSpotlightProducts = HERO_SPOTLIGHT_IDS.map((id) =>
     products.find((p) => p.id === id)
-  ).filter(Boolean);
+  ).filter((product) => product && product.isActive !== false && product.isDeleted !== true);
 
   // Real catalogue counts for animated counters
-  const totalCatalogueCount = products.length;
-  const masalaCatalogueCount = products.filter((p) => p.collection === 'masala').length;
-  const farmCatalogueCount = products.filter((p) => p.collection === 'organic').length;
+  const availableProducts = products.filter((product) => product.isActive !== false && product.isDeleted !== true);
+  const totalCatalogueCount = availableProducts.length;
+  const masalaCatalogueCount = availableProducts.filter((p) => p.collection === 'masala').length;
+  const farmCatalogueCount = availableProducts.filter((p) => p.collection === 'organic').length;
 
   useEffect(() => {
     const heroVid = heroVideoRef.current;
@@ -373,7 +335,7 @@ export default function Home() {
           </p>
         </Reveal>
 
-        <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6" stagger={0.05}>
+        <StaggerGrid className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4" stagger={0.05}>
           {categories.map((cat) => (
             <StaggerItem key={cat.id} className="h-full">
               <CategoryCard category={cat} />
@@ -383,37 +345,13 @@ export default function Home() {
       </section>
 
       {/* =========================================================================
-          3. FEATURED PRODUCTS (EXACTLY 8 SAMPLE SELECTION)
+          3. INTERACTIVE HARVEST SHOWCASE
       ========================================================================= */}
       <section className="py-12 sm:py-20 px-3 sm:px-6 lg:px-8 bg-cream-100/70 border-y border-stone-200">
         <div className="max-w-7xl mx-auto">
-          <Reveal className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
-            <span className="text-xs font-bold text-gold-700 uppercase tracking-widest block mb-1 sm:mb-2">
-              Curated Harvest & Spice Collection
-            </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black font-serif text-forest-950 mb-3">
-              Featured Products
-            </h2>
-            <p className="text-xs sm:text-sm md:text-base text-stone-600 font-medium">
-              Discover our carefully selected traditional flavours and natural farm goodness.
-            </p>
-          </Reveal>
-
-          <StaggerGrid className="product-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6 w-full" stagger={0.06}>
-            {featuredProducts.map((product) => (
-              <StaggerItem key={product.id} className="h-full">
-                <ProductCard
-                  product={product}
-                  onQuickView={(p) => setQuickViewProduct(p)}
-                />
-              </StaggerItem>
-            ))}
-          </StaggerGrid>
-
-          {/* Smooth Auto-Moving Interactive Product Carousel with Manual Controls */}
-          <Reveal className="mt-12 sm:mt-16 pt-10 border-t border-stone-200/80">
+          <Reveal>
             <ProductCarousel
-              products={carouselProducts}
+              products={availableProducts}
               onQuickView={(p) => setQuickViewProduct(p)}
             />
           </Reveal>

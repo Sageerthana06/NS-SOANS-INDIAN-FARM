@@ -5,11 +5,13 @@ import ProductCard from '../components/ProductCard';
 import { Reveal } from '../components/LuxuryMotion';
 import { useWishlistStore } from '../store/wishlistStore';
 import { products } from '../data/products';
+import { useProductStore } from '../store/productStore';
 
 export default function Wishlist() {
+  useProductStore((state) => state.priceVersion);
   const { items, clearWishlist } = useWishlistStore();
 
-  const wishlistProducts = products.filter((p) => items.includes(p.id));
+  const wishlistProducts = products.filter((p) => items.includes(p.id) && p.isActive !== false && p.isDeleted !== true);
 
   return (
     <div className="min-h-screen bg-cream-50 py-6 sm:py-12 px-2.5 sm:px-6 lg:px-8 overflow-x-hidden">

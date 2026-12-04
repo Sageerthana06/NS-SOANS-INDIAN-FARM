@@ -1,6 +1,6 @@
 // ============================================================================
 // NS SOANS INDIAN FARM — CENTRAL PRODUCT IMAGE MAPPING SYSTEM
-// Single source of truth for all 124 product images.
+// Single source of truth for all 123 product images.
 // Maps stable product IDs to verified image assets with automatic fallbacks.
 // ============================================================================
 
@@ -1240,19 +1240,55 @@ export const PRODUCT_IMAGE_MAP = {
   }
 };
 
-/**
- * Returns the primary verified image for a product or product ID.
- * Falls back to the official NS SOANS luxury SVG placeholder if missing.
- */
+const publicImagePaths = import.meta.env?.PUBLIC_IMAGE_PATHS;
+const publicImagePathSet = new Set(publicImagePaths);
+const comparableImagePath = (path) => path.toLowerCase().replace(/[ _-]/g, '');
+const withoutExtension = (path) => path.replace(/\.[^/.]+$/, '');
+
+export function resolveProductImage(value) {
+  if (typeof value !== 'string') return undefined;
+  const image = value.trim();
+  if (!image) return undefined;
+  if (/^(?:https?:)?\/\//i.test(image) || /^data:image\/[\w.+-]+;base64,/i.test(image)) return image;
+  if (/^[a-z][a-z\d+.-]*:/i.test(image)) return undefined;
+
+  const pathname = image.split(/[?#]/, 1)[0];
+  let path;
+  try {
+    path = '/' + decodeURIComponent(pathname).replace(/\\/g, '/').replace(/^(?:\.?\/|public\/)+/i, '');
+  } catch {
+    return undefined;
+  }
+  if (path === '/' || path === PRODUCT_PLACEHOLDER_IMAGE) return undefined;
+
+  if (publicImagePaths && !publicImagePathSet.has(path)) {
+    const comparablePath = comparableImagePath(path.replace(/^\/images-optimized\//i, '/images/'));
+    const sameName = publicImagePaths.filter((asset) => comparableImagePath(asset) === comparablePath);
+    const sameStem = sameName.length ? sameName : publicImagePaths.filter(
+      (asset) => withoutExtension(comparableImagePath(asset)) === withoutExtension(comparablePath)
+    );
+    if (sameStem.length !== 1) return undefined;
+    [path] = sameStem;
+  }
+  return path.split('/').map(encodeURIComponent).join('/') + image.slice(pathname.length);
+}
+
+function resolveProductImages(images) {
+  return Array.isArray(images) ? images.map(resolveProductImage).filter(Boolean) : [];
+}
+
+export function mergeProductImages(incoming, existing) {
+  const resolved = resolveProductImages(incoming);
+  return resolved.length ? resolved : resolveProductImages(existing);
+}
+
 export function getProductImage(productOrId) {
   if (!productOrId) return PRODUCT_PLACEHOLDER_IMAGE;
   const id = typeof productOrId === 'string' ? productOrId : productOrId.id;
+  const primaryImage = resolveProductImages(productOrId.images)[0];
+  if (primaryImage) return primaryImage;
   const entry = PRODUCT_IMAGE_MAP[id];
-  if (entry && entry.image) return entry.image;
-  if (typeof productOrId === 'object' && productOrId.images && productOrId.images[0]) {
-    return productOrId.images[0];
-  }
-  return PRODUCT_PLACEHOLDER_IMAGE;
+  return resolveProductImage(entry?.image) || PRODUCT_PLACEHOLDER_IMAGE;
 }
 
 /**

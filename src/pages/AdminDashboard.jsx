@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Upload,
@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { products } from '../data/products';
 import { useProductStore } from '../store/productStore';
+import { getAdminOrderStats } from '../services/adminOrders';
 import {
   parseXlsxBuffer,
   parseXlsBuffer,
@@ -653,7 +654,7 @@ export function BulkPriceUploadPanel({ embedded = false }) {
                   Need a pre-filled spreadsheet?
                 </strong>
                 Click <strong>Download Price Template (.xlsx)</strong> above to get an Excel sheet
-                with all 124 products ready for price entry.
+                with all 123 products ready for price entry.
               </div>
             </div>
           </div>
@@ -1224,7 +1225,7 @@ export function BulkPriceUploadPanel({ embedded = false }) {
           <div className="p-6 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-xl font-serif font-black text-forest-950">
-                Live Website Product &amp; Variant Prices (124 Products)
+                Live Website Product &amp; Variant Prices (123 Products)
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
                 Synchronized in real time with the Shop, Product Details, Quick View, and Shopping
@@ -1237,7 +1238,7 @@ export function BulkPriceUploadPanel({ embedded = false }) {
                 type="text"
                 value={catalogueSearch}
                 onChange={(e) => setCatalogueSearch(e.target.value)}
-                placeholder="Search 124 products..."
+                placeholder="Search 123 products..."
                 className="w-full pl-9 pr-3 py-2 bg-cream-50 border border-stone-200 rounded-xl text-xs text-forest-950 focus:outline-none focus:border-gold-500"
               />
             </div>
@@ -1307,35 +1308,63 @@ export function BulkPriceUploadPanel({ embedded = false }) {
   );
 }
 
+function OrderOverview() {
+  const [stats, setStats] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getAdminOrderStats()
+      .then((result) => {
+        if (active) setStats(result);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || 'Unable to load order statistics.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const cards = [
+    ['Total Orders', stats?.totalOrders],
+    ['Pending Orders', stats?.pendingOrders],
+    ['Processing Orders', stats?.processingOrders],
+    ['Shipped Orders', stats?.shippedOrders],
+    ['Delivered Orders', stats?.deliveredOrders],
+    ['Cancelled Orders', stats?.cancelledOrders]
+  ];
+
+  return (
+    <section className="admin-content-wrap">
+      <header className="admin-page-heading">
+        <div>
+          <span className="admin-eyebrow">STORE OVERVIEW</span>
+          <h1>Dashboard</h1>
+          <p>Live order totals from saved checkout records.</p>
+        </div>
+      </header>
+      {error && <p role="alert" className="admin-alert admin-alert-error">{error}</p>}
+      <div className="admin-stats-grid" aria-label="Order statistics">
+        {cards.map(([label, value]) => (
+          <article className="admin-stat-card" key={label}>
+            <p>{label}</p>
+            <strong>{stats ? value : '—'}</strong>
+            <small>{stats ? 'Actual orders' : error ? 'Could not load' : 'Loading from backend'}</small>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function AdminDashboard() {
   return (
-    <div className="min-h-screen bg-cream-50 py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* Top Admin Breadcrumb Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200">
-          <div className="flex items-center gap-2 text-xs text-stone-500">
-            <Link to="/" className="hover:text-forest-950 font-semibold">
-              Home
-            </Link>
-            <span>/</span>
-            <span className="text-forest-950 font-bold">Admin Dashboard</span>
-            <span>/</span>
-            <span className="text-gold-700 font-bold">Price Management &rarr; Bulk Price Upload</span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              to="/shop"
-              className="px-4 py-2 rounded-xl bg-white border border-stone-200 text-xs font-bold text-forest-950 hover:border-gold-500 inline-flex items-center gap-1.5 shadow-sm"
-            >
-              <span>Go to Product Catalogue</span>
-              <ArrowRight className="w-3.5 h-3.5 text-gold-600" />
-            </Link>
-          </div>
-        </div>
-
+    <>
+      <OrderOverview />
+      <div id="price-management" className="admin-content-wrap">
         <BulkPriceUploadPanel />
       </div>
-    </div>
+    </>
   );
 }

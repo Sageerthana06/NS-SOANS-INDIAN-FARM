@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getProductImage } from '../data/productImageMap';
+import { getProductImage } from '../data/productImageMap.js';
 
 const CART_STORAGE_KEY = 'ns_soans_cart_v1';
 const FREE_SHIPPING_THRESHOLD = 1500;
@@ -17,6 +17,7 @@ const getInitialCart = () => {
 export const useCartStore = create((set, get) => ({
   cart: getInitialCart(),
   isCartOpen: false,
+  cartError: '',
   promoCode: '',
   discountPercent: 0,
   shippingMethod: 'standard', // 'standard', 'express', 'intl'
@@ -50,14 +51,31 @@ export const useCartStore = create((set, get) => ({
       !Number.isFinite(numericPrice) ||
       numericPrice <= 0
     ) {
-      return;
+      return false;
     }
+    if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
+      set({ cartError: 'Choose a valid quantity before adding this item.', isCartOpen: true });
+      return false;
+    }
+
+    const stockValue = Number(liveVariant?.stock ?? rawWeight?.stock);
+    const stock = Number.isInteger(stockValue) && stockValue >= 0 ? stockValue : null;
 
     const chosenWeight = {
       ...rawWeight,
       price: numericPrice
     };
     const cartItemId = `${product.id}-${chosenWeight.weight}`;
+    const currentItem = get().cart.find((item) => item.cartItemId === cartItemId);
+    const nextQuantity = (currentItem?.quantity || 0) + qty;
+    if (stock === null || stock < 1) {
+      set({ cartError: 'Stock availability is not confirmed for this product variant.', isCartOpen: true });
+      return false;
+    }
+    if (nextQuantity > stock) {
+      set({ cartError: `Only ${stock} unit${stock === 1 ? '' : 's'} of this variant are available.`, isCartOpen: true });
+      return false;
+    }
 
     set((state) => {
       const existingIndex = state.cart.findIndex((item) => item.cartItemId === cartItemId);
@@ -69,7 +87,8 @@ export const useCartStore = create((set, get) => ({
           ...updatedCart[existingIndex],
           price: chosenWeight.price,
           currency: 'INR',
-          quantity: updatedCart[existingIndex].quantity + qty
+          quantity: nextQuantity,
+          stock
         };
       } else {
         const newItem = {
@@ -83,6 +102,7 @@ export const useCartStore = create((set, get) => ({
           price: chosenWeight.price,
           currency: 'INR',
           quantity: qty,
+          stock,
           slug: product.slug
         };
         updatedCart = [newItem, ...state.cart];
@@ -94,11 +114,12 @@ export const useCartStore = create((set, get) => ({
         console.error('Failed to save cart to localStorage', err);
       }
 
-      return { cart: updatedCart };
+      return { cart: updatedCart, cartError: '' };
     });
+    return true;
   },
 
-  syncCartPricesWithCatalogue: (catalogueProducts) => {
+  syncCartPricesWithCatalogue: (catalogueProducts, refreshStock = false) => {
     if (!Array.isArray(catalogueProducts)) return;
     set((state) => {
       if (!state.cart || state.cart.length === 0) return state;
@@ -107,9 +128,16 @@ export const useCartStore = create((set, get) => ({
         const prod = catalogueProducts.find((p) => p.id === item.productId || p.slug === item.slug);
         if (!prod || !Array.isArray(prod.weightOptions)) return item;
         const variant = prod.weightOptions.find((w) => w.weight === item.weight);
-        if (variant && variant.price !== null && variant.price !== undefined && variant.price !== item.price) {
-          changed = true;
-          return { ...item, price: Number(variant.price), currency: 'INR' };
+        if (variant) {
+          const nextPrice = variant.price !== null && variant.price !== undefined ? Number(variant.price) : item.price;
+          const hasCatalogueStock = Number.isInteger(variant.stock) && variant.stock >= 0;
+          const nextStock = hasCatalogueStock && (refreshStock || !Number.isInteger(item.stock))
+            ? variant.stock
+            : item.stock;
+          if (nextPrice !== item.price || nextStock !== item.stock) {
+            changed = true;
+            return { ...item, price: nextPrice, stock: nextStock, currency: 'INR' };
+          }
         }
         return item;
       });
@@ -127,8 +155,18 @@ export const useCartStore = create((set, get) => ({
   },
 
   updateQuantity: (cartItemId, newQty) => {
-    if (newQty <= 0) {
+    if (newQty === 0) {
       get().removeFromCart(cartItemId);
+      return;
+    }
+    if (!Number.isInteger(newQty) || newQty < 1 || newQty > 99) {
+      set({ cartError: 'Choose a valid quantity between 1 and 99.' });
+      return;
+    }
+    const item = get().cart.find((cartItem) => cartItem.cartItemId === cartItemId);
+    if (!item) return;
+    if (!Number.isInteger(item.stock) || newQty > item.stock) {
+      set({ cartError: 'The requested quantity is not available in stock.' });
       return;
     }
 
@@ -141,7 +179,7 @@ export const useCartStore = create((set, get) => ({
       } catch (err) {
         console.error('Failed to save cart', err);
       }
-      return { cart: updatedCart };
+      return { cart: updatedCart, cartError: '' };
     });
   },
 
@@ -163,8 +201,10 @@ export const useCartStore = create((set, get) => ({
     } catch (e) {
       console.error(e);
     }
-    set({ cart: [], promoCode: '', discountPercent: 0 });
+    set({ cart: [], promoCode: '', discountPercent: 0, cartError: '' });
   },
+
+  clearCartError: () => set({ cartError: '' }),
 
   applyPromoCode: (code) => {
     const clean = code.trim().toUpperCase();

@@ -57,8 +57,8 @@ export default function ProductCard({ product, onQuickView }) {
     e.preventDefault();
     e.stopPropagation();
     if (!isCartPriceValid(product, activeWeightObj)) return;
+    if (!addToCart(product, activeWeightObj, 1)) return;
     flyToCart(productImageRef.current, '', product.id);
-    addToCart(product, activeWeightObj, 1);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 950);
   };

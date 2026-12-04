@@ -6,8 +6,10 @@ import QuickViewModal from '../components/QuickViewModal';
 import { Reveal } from '../components/LuxuryMotion';
 import { products } from '../data/products';
 import { subcategories } from '../data/categories';
+import { useProductStore } from '../store/productStore';
 
 export default function BrandView() {
+  const catalogueVersion = useProductStore((state) => state.priceVersion);
   const { slug } = useParams();
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [activeSubcategory, setActiveSubcategory] = useState('all');
@@ -25,11 +27,11 @@ export default function BrandView() {
   const brandFiltered = useMemo(() => {
     return products.filter((p) => {
       const inCollection = isSoans ? p.collection === 'masala' : p.collection === 'organic';
-      if (!inCollection) return false;
+      if (!inCollection || p.isActive === false || p.isDeleted === true) return false;
       if (activeSubcategory !== 'all' && p.subcategorySlug !== activeSubcategory) return false;
       return true;
     });
-  }, [isSoans, activeSubcategory]);
+  }, [isSoans, activeSubcategory, catalogueVersion]);
 
   return (
     <div className="min-h-screen bg-cream-50 py-6 sm:py-12 px-2.5 sm:px-6 lg:px-8 overflow-x-hidden">

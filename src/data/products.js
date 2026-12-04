@@ -1,8 +1,8 @@
 // ============================================================================
-// NS SOANS INDIAN FARM — UNIFIED PRODUCT CATALOGUE (124 UNIQUE PRODUCTS)
+// NS SOANS INDIAN FARM — UNIFIED PRODUCT CATALOGUE (123 UNIQUE PRODUCTS)
 // Single source of truth: 'products details.xlsx'
 // - Masala Products: 61 items across 4 categories (Beverages, Veg, Non Veg, Paste)
-// - Farm Products: 63 unique items across 8 categories (Ghee, Oil, Atta, Natural / Sweetener, Immunity Support, Rice, Breakfast & Snacks, Grain and Pulses)
+// - Farm Products: 62 unique items across 8 categories (Ghee, Oil, Atta, Natural / Sweetener, Immunity Support, Rice, Breakfast & Snacks, Grain and Pulses)
 // - One duplicate in Excel consolidated: NS SPICED JAGGERY CUBES
 // ============================================================================
 

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import AnnouncementBar from './components/AnnouncementBar';
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -24,11 +24,60 @@ import Contact from './pages/Contact';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import OrderConfirmation from './pages/OrderConfirmation';
+import CustomerAccount from './pages/CustomerAccount';
+import MyOrders from './pages/MyOrders';
+import OrderTracking from './pages/OrderTracking';
 import Wishlist from './pages/Wishlist';
 import AdminLogin from './pages/AdminLogin';
+import AdminDashboard from './pages/AdminDashboard';
+import AdminProducts from './pages/AdminProducts';
+import AdminOrders from './pages/AdminOrders';
+import AdminCustomers from './pages/AdminCustomers';
+import AdminLayout from './components/AdminLayout';
 import FAQ from './pages/FAQ';
 import LegalPolicies from './pages/LegalPolicies';
 import { useProductStore } from './store/productStore';
+import { getAdminSession } from './services/adminAuth';
+
+function ProtectedAdmin({ children }) {
+  const [sessionStatus, setSessionStatus] = useState('checking');
+
+  useEffect(() => {
+    let active = true;
+    getAdminSession()
+      .then((authenticated) => {
+        if (active) setSessionStatus(authenticated ? 'authenticated' : 'unauthenticated');
+      })
+      .catch(() => {
+        if (active) setSessionStatus('unavailable');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (sessionStatus === 'checking') {
+    return <p role="status" className="p-6 text-center">Verifying admin session...</p>;
+  }
+
+  if (sessionStatus === 'unauthenticated') {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  if (sessionStatus === 'unavailable') {
+    return (
+      <main className="min-h-screen flex items-center justify-center p-6 text-center">
+        <p role="alert">
+          Unable to verify the admin session. Please try again from the{' '}
+          <Link className="underline" to="/admin/login">Admin Login</Link> page.
+        </p>
+      </main>
+    );
+  }
+
+  return children;
+}
 
 // Auto scroll to top on route change
 function ScrollToTop() {
@@ -78,10 +127,18 @@ function AnimatedRoutes() {
         <Route path="/cart" element={<Cart />} />
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
+        <Route path="/account" element={<CustomerAccount />} />
+        <Route path="/register" element={<CustomerAccount />} />
+        <Route path="/my-orders" element={<MyOrders />} />
+        <Route path="/order-tracking/:orderNumber" element={<OrderTracking />} />
         <Route path="/wishlist" element={<Wishlist />} />
         <Route path="/admin/login" element={<AdminLogin />} />
-        <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
-        <Route path="/admin/*" element={<Navigate to="/admin/login" replace />} />
+        <Route path="/admin/dashboard" element={<ProtectedAdmin><AdminLayout><AdminDashboard /></AdminLayout></ProtectedAdmin>} />
+        <Route path="/admin/products" element={<ProtectedAdmin><AdminLayout><AdminProducts /></AdminLayout></ProtectedAdmin>} />
+        <Route path="/admin/orders" element={<ProtectedAdmin><AdminLayout><AdminOrders /></AdminLayout></ProtectedAdmin>} />
+        <Route path="/admin/customers" element={<ProtectedAdmin><AdminLayout><AdminCustomers /></AdminLayout></ProtectedAdmin>} />
+        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="/admin/*" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="/faq" element={<FAQ />} />
         <Route path="/shipping-policy" element={<LegalPolicies />} />
         <Route path="/refund-policy" element={<LegalPolicies />} />
@@ -96,11 +153,12 @@ function AnimatedRoutes() {
 function AppShell() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
+  const isCustomerAccountRoute = /^\/(account|register)\/?$/.test(pathname);
 
   return (
     <>
       <ScrollToTop />
-      {isAdminRoute ? (
+      {isAdminRoute || isCustomerAccountRoute ? (
         <div className="min-h-screen">
           <AnimatedRoutes />
         </div>

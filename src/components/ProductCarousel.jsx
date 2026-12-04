@@ -57,11 +57,9 @@ export default function ProductCarousel({
       const { scrollLeft, scrollWidth, clientWidth } = el;
 
       if (direction > 0 && scrollLeft + clientWidth >= scrollWidth - 12) {
-        // Loop smoothly back to start
-        el.scrollTo({ left: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+        el.scrollTo({ left: 0, behavior: 'auto' });
       } else if (direction < 0 && scrollLeft <= 12) {
-        // Loop smoothly to end
-        el.scrollTo({ left: scrollWidth - clientWidth, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+        el.scrollTo({ left: scrollWidth - clientWidth, behavior: 'auto' });
       } else {
         el.scrollBy({ left: direction * step, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
       }
@@ -80,7 +78,7 @@ export default function ProductCarousel({
 
   // Auto-advance timer
   useEffect(() => {
-    if (prefersReducedMotion || isPaused || userPaused || totalItems <= 1) return;
+    if (isPaused || userPaused || totalItems <= 1) return;
     const timer = setInterval(() => {
       scrollByCards(1);
     }, autoPlayInterval);
@@ -101,7 +99,7 @@ export default function ProductCarousel({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-forest-900/5 border border-gold-500/30 text-forest-900 text-xs font-bold">
           <Sparkles className="w-3.5 h-3.5 text-gold-600" />
-          <span>Interactive Harvest Showcase &bull; {totalItems} Curated Classics</span>
+          <span>Interactive Harvest Showcase &bull; {totalItems} Products</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -168,13 +166,13 @@ export default function ProductCarousel({
       <div
         ref={trackRef}
         onScroll={updateScrollButtons}
-        className="flex items-stretch gap-3.5 sm:gap-4 overflow-x-auto scroll-smooth pb-4 pt-1 px-0.5 no-scrollbar snap-x snap-mandatory"
+        className="flex items-stretch gap-4 overflow-x-auto scroll-smooth pb-4 pt-1 px-0.5 no-scrollbar snap-x snap-mandatory"
       >
         {products.map((product) => (
           <div
             key={product.id}
             data-carousel-card
-            className="snap-start shrink-0 w-[230px] sm:w-[260px] md:w-[275px] lg:w-[285px]"
+            className="snap-start shrink-0 basis-auto w-[calc((100%_-_1rem)/2)] md:w-auto md:basis-[calc((100%_-_2rem)/3)] lg:basis-[calc((100%_-_3rem)/4)]"
           >
             <ProductCard product={product} onQuickView={onQuickView} />
           </div>
@@ -182,7 +180,7 @@ export default function ProductCarousel({
       </div>
 
       {/* Interactive Progress Pill Dots */}
-      <div className="flex items-center justify-center gap-1.5 mt-3" role="tablist" aria-label="Carousel pagination">
+      <div className="flex items-center justify-start sm:justify-center gap-1.5 mt-3 max-w-full overflow-x-auto no-scrollbar px-1" role="tablist" aria-label="Carousel pagination">
         {products.map((p, idx) => {
           const isCurrent = idx === activeIndex;
           return (
@@ -192,7 +190,7 @@ export default function ProductCarousel({
               onClick={() => scrollToCardIndex(idx)}
               aria-label={`Go to ${p.name}`}
               aria-selected={isCurrent}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
+              className={`h-1.5 shrink-0 rounded-full transition-all duration-300 ${
                 isCurrent
                   ? 'w-7 bg-forest-900'
                   : 'w-2 bg-stone-300 hover:bg-gold-500'

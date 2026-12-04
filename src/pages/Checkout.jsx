@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -23,7 +23,8 @@ import {
   Check,
 } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
-import { createOrder } from '../services/orders.js';
+import { createOrder, rememberOrderAccess } from '../services/orders.js';
+import { getCustomerSession } from '../services/customerAccount.js';
 import { Reveal } from '../components/LuxuryMotion';
 
 const indianStates = [
@@ -322,10 +323,34 @@ export default function Checkout() {
     lastName: '',
     address: '',
     city: '',
-    state: 'Karnataka',
+    state: '',
     postalCode: '',
-    country: 'IN'
+    country: ''
   });
+  const editedFields = useRef(new Set());
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getCustomerSession().then((session) => {
+      if (!active || !session.authenticated) return;
+      setSignedIn(true);
+      const saved = { ...session.checkoutDetails, email: session.customer.email };
+      setFormData((previous) => {
+        const updated = { ...previous };
+        for (const field of /** @type {(keyof typeof updated)[]} */ (Object.keys(updated))) {
+          if (!editedFields.current.has(field) && saved[field]) updated[field] = saved[field];
+        }
+        return updated;
+      });
+      if (!editedFields.current.has('country') && saved.country) {
+        setShippingMethod(saved.country === 'IN' ? 'standard' : 'intl');
+      }
+    }).catch(() => {
+      // Checkout stays available while the account service is unavailable.
+    });
+    return () => { active = false; };
+  }, [setShippingMethod]);
 
   const [paymentMethod, setPaymentMethod] = useState('cod'); // 'upi', 'card', 'netbanking', 'cod'
   const [cardDetails, setCardDetails] = useState(emptyCardDetails);
@@ -335,6 +360,7 @@ export default function Checkout() {
   const [couponMsg, setCouponMsg] = useState(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const orderSubmissionInFlight = useRef(false);
   const [upiCopyState, setUpiCopyState] = useState('idle');
   const prefersReducedMotion = useReducedMotion();
 
@@ -348,6 +374,7 @@ export default function Checkout() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    editedFields.current.add(name);
     setFormData((prev) => ({ ...prev, [name]: value }));
 
     // If international country chosen, automatically switch shipping method to 'intl'
@@ -402,6 +429,7 @@ export default function Checkout() {
 
   const handlePlaceOrder = async (event) => {
     event.preventDefault();
+    if (orderSubmissionInFlight.current) return;
     setCheckoutError('');
 
     if (paymentMethod !== 'cod') {
@@ -409,11 +437,12 @@ export default function Checkout() {
       return;
     }
 
+    orderSubmissionInFlight.current = true;
     setIsSubmitting(true);
     try {
       const order = await createOrder({
         customer: {
-          email: formData.email,
+          ...(formData.email.trim() ? { email: formData.email } : {}),
           phone: formData.phone,
           firstName: formData.firstName,
           lastName: formData.lastName
@@ -431,11 +460,13 @@ export default function Checkout() {
         items: cart.map(({ productId, weight, quantity }) => ({ productId, weight, quantity }))
       });
 
+      if (order.accessToken) rememberOrderAccess(order.orderNumber, order.accessToken);
       clearCart();
-      navigate('/order-confirmation/' + encodeURIComponent(order.orderNumber), { state: { order } });
+      navigate('/order-confirmation/' + encodeURIComponent(order.orderNumber));
     } catch (error) {
       setCheckoutError(error?.message || 'We could not save your order. Please check your details and try again.');
     } finally {
+      orderSubmissionInFlight.current = false;
       setIsSubmitting(false);
     }
   };
@@ -458,31 +489,22 @@ export default function Checkout() {
               Catalogue Mode Active
             </span>
             <h1 className="text-2xl sm:text-3xl font-black font-serif text-forest-950">
-              Online Checkout Temporarily Disabled
+              {cart.length === 0 ? 'Your Cart Is Empty' : 'A Product Is Not Available for Checkout'}
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-              The NS SOANS INDIAN FARM website is currently in catalogue-only preview while pricing updates are in progress. Direct online payments and checkout actions are temporarily inactive.
+              {cart.length === 0
+                ? 'Add products to your cart before continuing to checkout.'
+                : 'One or more cart items do not have an active price. Remove those items or choose an available product variant to continue.'}
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-cream-50 border border-stone-200 text-xs text-stone-700 space-y-1 text-left">
-            <strong className="block text-forest-950 font-bold mb-1">To Place Orders or Inquire:</strong>
-            <p>&bull; <strong>WhatsApp / Phone:</strong> +91 63615 78948</p>
-            <p>&bull; <strong>Email:</strong> nssoansindianfarm.masala@gmail.com</p>
-            <p>&bull; <strong>Desk:</strong> 'Ashwin', Opp. Parijatha Hotel, Main Road, Kundapura – 576201</p>
-          </div>
-
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <a
-              href="https://wa.me/916361578948?text=Hello%20NS%20SOANS%20INDIAN%20FARM%20Team%2C%20I%20would%20like%20to%20place%20an%20order."
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              to="/cart"
               className="w-full sm:w-auto gold-btn px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-lg"
             >
-              <span>Order via WhatsApp</span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
-
+              Return to cart
+            </Link>
             <Link
               to="/shop"
               className="w-full sm:w-auto forest-btn px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2"
@@ -502,31 +524,38 @@ export default function Checkout() {
         <div className="mb-8 p-4 rounded-3xl bg-amber-50 border-2 border-amber-300 text-amber-900 flex items-start sm:items-center gap-3 shadow-sm">
           <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
           <div className="text-xs leading-relaxed">
-            <strong className="font-bold">Cash on Delivery orders are available.</strong> Online payments remain unavailable until a payment gateway can verify them securely.
+            <strong className="font-bold">Cash on Delivery.</strong> Pay when your order arrives.
           </div>
         </div>
+        {!signedIn && (
+          <p className="mb-6 text-center text-xs text-stone-600">
+            Checking out as a guest. Already have an account?{' '}
+            <Link to="/account?next=checkout" className="font-bold text-forest-800 underline underline-offset-2">Sign in</Link>
+          </p>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           {/* Left Form: Customer Details, Address, Shipping, Payment */}
-          <form onSubmit={handlePlaceOrder} autoComplete="off" className="lg:col-span-7 space-y-8">
-            {/* 1. Contact Information */}
+          <form onSubmit={handlePlaceOrder} className="lg:col-span-7 space-y-8">
+            {/* Contact Information */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h2 className="text-base font-serif font-black text-forest-950">
-                  1. Contact Information
+                  Contact Information
                 </h2>
-                <span className="text-[11px] text-stone-400">Step 1 of 4</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Email Address *
+                  <label htmlFor="checkout-email" className="block text-xs font-bold text-stone-700 mb-1">
+                    Email address (optional)
                   </label>
                   <input
                     type="email"
-                    required
+                    id="checkout-email"
                     name="email"
+                    autoComplete="email"
+                    maxLength={254}
                     value={formData.email}
                     onChange={handleInputChange}
                     placeholder="Email address"
@@ -534,13 +563,16 @@ export default function Checkout() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                  <label htmlFor="checkout-phone" className="block text-xs font-bold text-stone-700 mb-1">
                     Mobile Phone *
                   </label>
                   <input
                     type="tel"
+                    id="checkout-phone"
                     required
                     name="phone"
+                    autoComplete="tel"
+                    maxLength={25}
                     value={formData.phone}
                     onChange={handleInputChange}
                     placeholder="Mobile phone"
@@ -550,24 +582,26 @@ export default function Checkout() {
               </div>
             </div>
 
-            {/* 2. Delivery Address */}
+            {/* Delivery Address */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h2 className="text-base font-serif font-black text-forest-950">
-                  2. Shipping Address
+                  Shipping Address
                 </h2>
-                <span className="text-[11px] text-stone-400">Step 2 of 4</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                  <label htmlFor="checkout-first-name" className="block text-xs font-bold text-stone-700 mb-1">
                     First Name *
                   </label>
                   <input
                     type="text"
+                    id="checkout-first-name"
                     required
                     name="firstName"
+                    autoComplete="given-name"
+                    maxLength={80}
                     value={formData.firstName}
                     onChange={handleInputChange}
                     placeholder="First name"
@@ -575,13 +609,15 @@ export default function Checkout() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Last Name *
+                  <label htmlFor="checkout-last-name" className="block text-xs font-bold text-stone-700 mb-1">
+                    Last name (optional)
                   </label>
                   <input
                     type="text"
-                    required
+                    id="checkout-last-name"
                     name="lastName"
+                    autoComplete="family-name"
+                    maxLength={80}
                     value={formData.lastName}
                     onChange={handleInputChange}
                     placeholder="Last name"
@@ -591,15 +627,22 @@ export default function Checkout() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
+                <label htmlFor="checkout-country" className="block text-xs font-bold text-stone-700 mb-1">
                   Country / Region *
                 </label>
                 <select
                   name="country"
+                  id="checkout-country"
+                  autoComplete="country"
+                  required
                   value={formData.country}
                   onChange={handleInputChange}
                   className="w-full px-3 py-2.5 text-xs border border-stone-200 rounded-xl bg-white focus:border-gold-500 focus:outline-none"
                 >
+                  <option value="" disabled>Select country / region</option>
+                  {formData.country && !countries.some((country) => country.code === formData.country) && (
+                    <option value={formData.country}>{formData.country}</option>
+                  )}
                   {countries.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.name} {c.code !== 'IN' ? '(International Shipping)' : '(Domestic)'}
@@ -609,13 +652,16 @@ export default function Checkout() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
+                <label htmlFor="checkout-address" className="block text-xs font-bold text-stone-700 mb-1">
                   Street Address &amp; House/Apartment No. *
                 </label>
                 <input
                   type="text"
                   required
                   name="address"
+                  id="checkout-address"
+                  autoComplete="street-address"
+                  maxLength={240}
                   value={formData.address}
                   onChange={handleInputChange}
                   placeholder="House / street address"
@@ -625,13 +671,16 @@ export default function Checkout() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                  <label htmlFor="checkout-city" className="block text-xs font-bold text-stone-700 mb-1">
                     City *
                   </label>
                   <input
                     type="text"
                     required
                     name="city"
+                    id="checkout-city"
+                    autoComplete="address-level2"
+                    maxLength={100}
                     value={formData.city}
                     onChange={handleInputChange}
                     placeholder="City"
@@ -639,18 +688,23 @@ export default function Checkout() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                  <label htmlFor="checkout-state" className="block text-xs font-bold text-stone-700 mb-1">
                     State / Province *
                   </label>
                   {formData.country === 'IN' ? (
                     <select
                       name="state"
+                      id="checkout-state"
+                      autoComplete="address-level1"
                       value={formData.state}
                       onChange={handleInputChange}
                       required
                       className="w-full px-3 py-2.5 text-xs border border-stone-200 rounded-xl bg-white focus:border-gold-500 focus:outline-none"
                     >
                       <option value="" disabled>Select state</option>
+                      {formData.state && !indianStates.includes(formData.state) && (
+                        <option value={formData.state}>{formData.state}</option>
+                      )}
                       {indianStates.map((st) => (
                         <option key={st} value={st}>
                           {st}
@@ -662,6 +716,9 @@ export default function Checkout() {
                       type="text"
                       required
                       name="state"
+                      id="checkout-state"
+                      autoComplete="address-level1"
+                      maxLength={100}
                       value={formData.state}
                       onChange={handleInputChange}
                       placeholder="Province / State"
@@ -670,13 +727,16 @@ export default function Checkout() {
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                  <label htmlFor="checkout-postal-code" className="block text-xs font-bold text-stone-700 mb-1">
                     PIN / ZIP Code *
                   </label>
                   <input
                     type="text"
                     required
                     name="postalCode"
+                    id="checkout-postal-code"
+                    autoComplete="postal-code"
+                    maxLength={20}
                     value={formData.postalCode}
                     onChange={handleInputChange}
                     placeholder="PIN / ZIP code"
@@ -686,13 +746,12 @@ export default function Checkout() {
               </div>
             </div>
 
-            {/* 3. Shipping Method */}
+            {/* Shipping Method */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h2 className="text-base font-serif font-black text-forest-950">
-                  3. Delivery Method
+                  Delivery Method
                 </h2>
-                <span className="text-[11px] text-stone-400">Step 3 of 4</span>
               </div>
 
               {formData.country === 'IN' ? (
@@ -776,13 +835,12 @@ export default function Checkout() {
               )}
             </div>
 
-            {/* 4. Payment Method Options */}
+            {/* Payment Method Options */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h2 className="text-base font-serif font-black text-forest-950">
-                  4. Payment Options
+                  Payment Options
                 </h2>
-                <span className="text-[11px] text-stone-400">Step 4 of 4</span>
               </div>
 
               {/* Payment selector tabs */}

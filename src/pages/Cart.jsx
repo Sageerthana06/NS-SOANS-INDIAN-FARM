@@ -78,6 +78,9 @@ export default function Cart() {
             <span>Explore All Products</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
+          <Link to="/account?next=cart" className="mx-auto mt-5 block w-fit text-xs font-semibold text-forest-800 underline underline-offset-2">
+            Sign in
+          </Link>
         </div>
       </div>
     );
@@ -166,7 +169,8 @@ export default function Cart() {
                           </span>
                           <button
                             onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
-                            className="p-1.5 sm:p-2 text-stone-600 hover:bg-stone-200 font-bold"
+                            disabled={!Number.isInteger(item.stock) || item.quantity >= item.stock}
+                            className="p-1.5 sm:p-2 text-stone-600 hover:bg-stone-200 font-bold disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -299,16 +303,21 @@ export default function Cart() {
 
               {/* Checkout / Inquiry Button */}
               <button
-                onClick={() => navigate('/contact')}
+                onClick={() => navigate('/checkout')}
                 className="w-full py-4 rounded-2xl gold-btn text-xs font-bold tracking-wider uppercase flex items-center justify-center gap-2 shadow-lg"
               >
-                <span>Send Order Inquiry to Kundapura Desk</span>
+                <span>Proceed to Checkout</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
+              <p className="text-center text-xs text-stone-600">
+                Already have an account?{' '}
+                <Link to="/account?next=cart" className="font-semibold text-forest-800 underline underline-offset-2">Sign in</Link>
+              </p>
+
               <div className="pt-2 flex items-center justify-center gap-1.5 text-[10px] text-stone-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Online order placement is currently unavailable. Contact our Kundapura desk to continue.</span>
+                <span>Cash on Delivery available. Online payment is not enabled.</span>
               </div>
             </div>
           </div>

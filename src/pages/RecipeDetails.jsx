@@ -28,8 +28,8 @@ export default function RecipeDetails() {
 
   const handleAddFeaturedProduct = () => {
     if (featuredProd && isCartPriceValid(featuredProd)) {
+      if (!addToCart(featuredProd)) return;
       flyToCart(featuredImageRef.current, '', featuredProd.id);
-      addToCart(featuredProd);
       setAddedAnimation(true);
       setTimeout(() => setAddedAnimation(false), 1500);
     }

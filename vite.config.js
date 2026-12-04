@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react'
 import fs from 'fs'
 import path from 'path'
 
+const publicImagePaths = fs.readdirSync(path.resolve('public'), { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && /\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(entry.name))
+  .map((entry) => '/' + path.relative('public', path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep).join('/'))
+
 function nsSoansPriceBackendPlugin() {
   const dbPath = path.resolve('src/data/priceDatabase.json')
 
@@ -55,6 +59,9 @@ function nsSoansPriceBackendPlugin() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), nsSoansPriceBackendPlugin()],
+  define: {
+    'import.meta.env.PUBLIC_IMAGE_PATHS': JSON.stringify(publicImagePaths)
+  },
   build: {
     rollupOptions: {
       output: {

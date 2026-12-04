@@ -19,6 +19,8 @@ export default function CartDrawer() {
   const {
     cart,
     isCartOpen,
+    cartError,
+    clearCartError,
     closeCart,
     updateQuantity,
     removeFromCart,
@@ -114,6 +116,12 @@ export default function CartDrawer() {
             >
           {/* Header */}
           <div className="shrink-0 border-b border-gold-400/20 bg-forest-950/35 p-4 text-cream-50 sm:p-5">
+            {cartError && (
+              <p role="alert" className="mb-3 rounded-xl border border-red-300/40 bg-red-950/30 p-2 text-xs text-red-100">
+                {cartError}
+                <button onClick={clearCartError} className="ml-2 underline">Dismiss</button>
+              </p>
+            )}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="rounded-xl border border-gold-400/25 bg-forest-800 p-2 text-gold-300">
@@ -263,7 +271,8 @@ export default function CartDrawer() {
                         <button
                           onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
                           aria-label={`Increase ${item.name} quantity`}
-                          className="min-h-10 min-w-10 text-stone-700 transition-colors hover:bg-stone-200"
+                          disabled={!Number.isInteger(item.stock) || item.quantity >= item.stock}
+                          className="min-h-10 min-w-10 text-stone-700 transition-colors hover:bg-stone-200 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Plus className="mx-auto h-3.5 w-3.5" />
                         </button>
@@ -413,7 +422,7 @@ export default function CartDrawer() {
 
               <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-cream-100/45">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-                <span>Online checkout is unavailable. Contact our team to arrange your order.</span>
+                <span>Guest checkout with Cash on Delivery.</span>
               </div>
             </div>
           )}

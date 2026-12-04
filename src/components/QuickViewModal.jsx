@@ -301,12 +301,12 @@ export default function QuickViewModal({ product, onClose }) {
                       transition={{ duration: 0.3, ease: LUXURY_EASE }}
                       onClick={() => {
                         if (!isCartPriceValid(product, activeWeightObj)) return;
+                        if (!addToCart(product, activeWeightObj, 1)) return;
                         flyToCart(
                           imageStageRef.current,
                           product.images[activeImageIndex] || getProductImage(product),
                           product.id
                         );
-                        addToCart(product, activeWeightObj, 1);
                         onClose();
                       }}
                       className="cart-add-button flex-1 py-2.5 px-3 rounded-xl gold-btn font-bold text-xs tracking-wider uppercase transition-all duration-300 flex items-center justify-center gap-2 shadow-sm min-h-[36px]"

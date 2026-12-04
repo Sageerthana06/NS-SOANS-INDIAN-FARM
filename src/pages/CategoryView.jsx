@@ -7,13 +7,15 @@ import { Reveal } from '../components/LuxuryMotion';
 import { products } from '../data/products';
 import { categories } from '../data/categories';
 import { getCategoryImage } from '../data/categoryImageMap';
+import { useProductStore } from '../store/productStore';
 
 export default function CategoryView() {
+  useProductStore((state) => state.priceVersion);
   const { slug } = useParams();
   const [quickViewProduct, setQuickViewProduct] = useState(null);
 
   const category = categories.find((c) => c.slug === slug) || categories[0];
-  const catProducts = products.filter((p) => p.categorySlug === category.slug);
+  const catProducts = products.filter((p) => p.categorySlug === category.slug && p.isActive !== false && p.isDeleted !== true);
 
   return (
     <div className="min-h-screen bg-cream-50 py-6 sm:py-10 px-2.5 sm:px-6 lg:px-8 overflow-x-hidden">

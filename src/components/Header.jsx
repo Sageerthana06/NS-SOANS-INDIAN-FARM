@@ -8,7 +8,8 @@ import {
   Menu,
   X,
   ArrowRight,
-  Leaf
+  Leaf,
+  UserRound
 } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
 import { useWishlistStore } from '../store/wishlistStore';
@@ -16,6 +17,7 @@ import { products } from '../data/products';
 import { getProductImage, PRODUCT_PLACEHOLDER_IMAGE } from '../data/productImageMap';
 import { LUXURY_EASE } from './LuxuryMotion';
 import { useCartFlyStatus } from './CartFlyAnimation';
+import { useProductStore } from '../store/productStore';
 
 const NAV_LINKS = [
   { label: 'Home', to: '/', match: (pathname) => pathname === '/' },
@@ -36,6 +38,7 @@ const NAV_LINKS = [
 ];
 
 export default function Header() {
+  useProductStore((state) => state.priceVersion);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -88,10 +91,13 @@ export default function Header() {
   const searchResults = searchQuery.trim()
     ? products.filter(
         (p) =>
+          p.isActive !== false &&
+          p.isDeleted !== true && (
           p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           p.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
           p.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
           p.shortDescription?.toLowerCase().includes(searchQuery.toLowerCase())
+          )
       )
     : [];
 
@@ -187,7 +193,7 @@ export default function Header() {
                                 onClick={() => setProductsMenuOpen(false)}
                                 className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#143823] hover:bg-forest-50 hover:text-[#B88629] transition-colors"
                               >
-                                <span>All 124 Products</span>
+                                <span>All {products.filter((product) => product.isActive !== false && product.isDeleted !== true).length} Products</span>
                                 <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
                               </Link>
                               <Link
@@ -276,6 +282,15 @@ export default function Header() {
                   </AnimatePresence>
                 </Link>
               </motion.div>
+
+              <Link
+                to="/my-orders"
+                aria-label="My Orders"
+                title="My Orders"
+                className="flex items-center justify-center rounded-full p-2 text-[#143823] transition-colors duration-250 hover:text-[#D4AF37] sm:p-2.5"
+              >
+                <UserRound className="h-5 w-5" aria-hidden="true" />
+              </Link>
 
               {/* Cart Drawer Trigger */}
               <motion.button
@@ -533,6 +548,12 @@ export default function Header() {
                     );
                   })}
                 </nav>
+                <Link
+                  to="/my-orders"
+                  className="mt-4 flex min-h-11 items-center gap-2 rounded-xl border border-gold-300 bg-white px-3 text-sm font-semibold text-forest-900"
+                >
+                  <UserRound className="h-4 w-4 text-gold-700" aria-hidden="true" /> My Orders
+                </Link>
               </div>
 
               <div className="pt-6 border-t border-stone-200 text-xs text-stone-500 space-y-1">

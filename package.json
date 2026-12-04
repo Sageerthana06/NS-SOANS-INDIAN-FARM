@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/services/orders.test.js"
+    "test": "node --test src/services/adminAuth.test.js src/services/adminOrders.test.js src/services/adminCustomers.test.js src/services/orders.test.js src/store/cartStore.test.js src/store/productStore.test.js"
   },
   "dependencies": {
     "@react-three/drei": "^9.120.4",

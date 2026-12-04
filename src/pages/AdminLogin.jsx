@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Eye, EyeOff, KeyRound, Leaf, LockKeyhole, Mail, ShieldAlert } from 'lucide-react';
+import { loginAdmin } from '../services/adminAuth';
+import { useNavigate } from 'react-router-dom';
 
 function ReferenceMascot({ expression, gaze }) {
   const expressionY = expression === 'bashful' ? 1.2 : expression === 'shy' ? 2 : 0;
@@ -72,12 +74,25 @@ function ReferenceMascot({ expression, gaze }) {
 }
 
 export default function AdminLogin() {
+  const navigate = useNavigate();
   const reduceMotion = useReducedMotion();
   const typingTimer = useRef(null);
+  const emailInput = useRef(null);
+  const [email, setEmail] = useState('');
   const [focusedField, setFocusedField] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authNotice, setAuthNotice] = useState({
+    type: 'info',
+    message: 'Admin credentials are validated securely by the backend.'
+  });
+  const canSubmit = Boolean(
+    email.trim() &&
+    emailInput.current?.validity.valid &&
+    password
+  );
   const [gaze, setGaze] = useState({ x: 0, y: 0 });
   const lastPointerGaze = useRef({ x: 0, y: 0 });
   const lastPointerMove = useRef(0);
@@ -156,6 +171,34 @@ export default function AdminLogin() {
     }
   }
 
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    if (!event.currentTarget.reportValidity()) return;
+    if (new TextEncoder().encode(password).length > 72) {
+      setAuthNotice({
+        type: 'error',
+        message: 'Password must be 72 UTF-8 bytes or fewer.'
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setAuthNotice({ type: 'info', message: 'Signing in securely...' });
+
+    try {
+      await loginAdmin({ email: email.trim(), password });
+      navigate('/admin/dashboard', { replace: true });
+    } catch (error) {
+      setAuthNotice({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Unable to sign in. Please try again.'
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <main
       className="admin-reference-login"
@@ -188,11 +231,8 @@ export default function AdminLogin() {
             animate={{ opacity: 1, y: 0 }}
             transition={reduceMotion ? { duration: 0 } : { duration: 0.65, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="admin-brand">
-              <span className="admin-brand-mark"><Leaf size={31} strokeWidth={1.5} /></span>
-              <span className="admin-brand-rule" />
-              <p>NS SOANS <span>INDIAN FARM</span></p>
-              <span className="admin-brand-rule" />
+            <div className="admin-brand admin-brand-official">
+              <img className="admin-reference-brand-logo" src="/logo.svg" alt="NS SOANS INDIAN FARM" />
             </div>
 
             <div className="admin-form-heading">
@@ -201,7 +241,7 @@ export default function AdminLogin() {
               <p>Sign in to manage your store.</p>
             </div>
 
-            <form className="admin-login-form" onSubmit={(event) => event.preventDefault()}>
+            <form className="admin-login-form" onSubmit={handleSubmit}>
               <label htmlFor="admin-email"><Mail size={18} aria-hidden="true" /> Email address</label>
               <div className="admin-input-wrap">
                 <input
@@ -210,6 +250,15 @@ export default function AdminLogin() {
                   name="email"
                   type="email"
                   placeholder="Enter your email"
+                  ref={emailInput}
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setAuthNotice({
+                      type: 'info',
+                      message: 'Admin credentials are validated securely by the backend.'
+                    });
+                  }}
                   onFocus={() => focusField('email')}
                   onBlur={blurField}
                   required
@@ -225,7 +274,13 @@ export default function AdminLogin() {
                   type={passwordVisible ? 'text' : 'password'}
                   placeholder="Enter your password"
                   value={password}
-                  onChange={handlePasswordChange}
+                  onChange={(event) => {
+                    handlePasswordChange(event);
+                    setAuthNotice({
+                      type: 'info',
+                      message: 'Admin credentials are validated securely by the backend.'
+                    });
+                  }}
                   onFocus={() => focusField('password')}
                   onBlur={blurField}
                   required
@@ -238,18 +293,23 @@ export default function AdminLogin() {
                   aria-label={passwordVisible ? 'Hide password' : 'Show password'}
                   aria-pressed={passwordVisible}
                 >
-                  {passwordVisible ? <EyeOff size={19} /> : <Eye size={19} />}
+                  <Eye size={16} aria-hidden="true" />
+                  <EyeOff size={16} aria-hidden="true" />
                 </button>
               </div>
 
-              <button className="admin-sign-in" type="submit" disabled>
+              <button className="admin-sign-in" type="submit" disabled={!canSubmit || isSubmitting} aria-busy={isSubmitting}>
                 <LockKeyhole size={19} aria-hidden="true" />
                 <span>Sign In</span>
                 <span className="admin-button-sheen" aria-hidden="true" />
               </button>
-              <div className="admin-auth-notice" role="status" aria-live="polite">
+              <div
+                className="admin-auth-notice"
+                role={authNotice.type === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+              >
                 <ShieldAlert size={16} aria-hidden="true" />
-                <p>Secure admin sign-in is not configured here. No credentials will be sent.</p>
+                <p>{authNotice.message}</p>
               </div>
             </form>
 

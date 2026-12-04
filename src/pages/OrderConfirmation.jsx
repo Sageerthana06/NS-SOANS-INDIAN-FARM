@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, CheckCircle, ShoppingBag, Truck } from 'lucide-react';
 import { Reveal } from '../components/LuxuryMotion';
-import { getOrder } from '../services/orders.js';
+import { getOrder, readOrderAccess } from '../services/orders.js';
 
 const formatMoney = (amount) => '₹' + Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -27,15 +27,14 @@ function OrderLoading({ message, isError = false }) {
 
 export default function OrderConfirmation() {
   const { orderId } = useParams();
-  const location = useLocation();
-  const routeOrder = location.state?.order;
-  const [order, setOrder] = useState(routeOrder?.orderNumber === orderId ? routeOrder : null);
+  const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (order || !orderId) return undefined;
     let active = true;
-    getOrder(orderId)
+    setOrder(null);
+    setError('');
+    getOrder(orderId, readOrderAccess(orderId))
       .then((savedOrder) => {
         if (active) setOrder(savedOrder);
       })
@@ -43,15 +42,17 @@ export default function OrderConfirmation() {
         if (active) setError(requestError?.message || 'We could not load this order. Please try again later.');
       });
     return () => { active = false; };
-  }, [order, orderId]);
+  }, [orderId]);
 
-  if (!order) {
+  if (!order || order.orderNumber !== orderId) {
     return <OrderLoading message={error || 'Checking the saved order details.'} isError={Boolean(error)} />;
   }
 
   const deliveryAddress = [order.address, order.city, order.state, order.postalCode, order.country]
     .filter(Boolean)
     .join(', ');
+  const trackingPath = `/order-tracking/${encodeURIComponent(order.orderNumber)}`;
+  const trackingLink = order.trackingToken ? trackingPath + '#track=' + encodeURIComponent(order.trackingToken) : trackingPath;
 
   return (
     <div className="min-h-screen bg-cream-50 px-4 py-12 sm:px-6 lg:px-8">
@@ -102,16 +103,28 @@ export default function OrderConfirmation() {
               {Number(order.discountAmount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount</span><span>−{formatMoney(order.discountAmount)}</span></div>}
               <div className="flex justify-between text-stone-600"><span>Shipping fee</span><span>{Number(order.shippingFee) === 0 ? 'FREE' : formatMoney(order.shippingFee)}</span></div>
               <div className="flex justify-between border-t border-stone-200 pt-2 font-black text-forest-950"><span>Total amount</span><span>{formatMoney(order.totalAmount)}</span></div>
-              <p className="pt-1 text-xs text-stone-500">Cash on Delivery · Payment pending</p>
+              <p className="pt-1 text-xs text-stone-500">Cash on Delivery · Payment {String(order.paymentStatus).toLowerCase()}</p>
             </div>
           </div>
         </section>
 
-        <div className="text-center">
-          <Link to="/shop" className="gold-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 py-3 text-xs font-bold uppercase tracking-wider shadow-lg">
+        <div className="flex flex-wrap justify-center gap-3 text-center">
+          <Link to={trackingLink} className="gold-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 py-3 text-xs font-bold uppercase tracking-wider shadow-lg">
+            📍 Track Order <Truck className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link to="/shop" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-6 py-3 text-xs font-bold uppercase tracking-wider text-forest-900 shadow-sm">
             Continue shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
+        {order.trackingToken && <p className="text-center text-xs text-stone-600">Save your private Track Order link to follow your delivery.</p>}
+        {order.canCreateAccount && (
+          <section className="space-y-4 rounded-3xl border border-gold-500/30 bg-white p-6 text-center shadow-sm">
+            <p className="text-sm text-stone-700">Create your free account to track all your orders easily and manage your future purchases.</p>
+            <Link to={`/account?order=${encodeURIComponent(order.orderNumber)}`} className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-gold-500 px-6 py-3 text-sm font-bold text-forest-900">
+              Create Account
+            </Link>
+          </section>
+        )}
       </Reveal>
     </div>
   );
